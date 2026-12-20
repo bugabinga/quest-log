@@ -27,9 +27,43 @@ fn test_router(db: Database) -> Router {
     let (bcast_tx, _) = tokio::sync::broadcast::channel(128);
     let app_state = AppState::new(db, bcast_tx);
     Router::new()
+        .route("/", get(handlers::quests::quests))
         .route("/quests/{id}/image", get(handlers::quests::quest_image))
         .route("/rewards/{id}/image", get(handlers::bounty::reward_image))
         .with_state(app_state)
+}
+
+#[tokio::test]
+async fn initial_page_shows_quest_art_without_a_toggle() {
+    use chrono::Datelike;
+    let db = test_db().await;
+    let day = quest_log::time::today_with_timezone(None)
+        .weekday()
+        .num_days_from_sunday();
+    let quest = db
+        .create_quest_with_image(
+            "Dragon".into(),
+            None,
+            Some(5),
+            i32::try_from(day).unwrap(),
+            Some(vec![1, 2, 3]),
+            Some("image/png".into()),
+        )
+        .await
+        .unwrap();
+    let response = test_router(db)
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), 1_000_000)
+        .await
+        .unwrap();
+    assert!(
+        std::str::from_utf8(&body)
+            .unwrap()
+            .contains(&format!(r#"src="/quests/{}/image""#, quest.id))
+    );
 }
 
 #[tokio::test]

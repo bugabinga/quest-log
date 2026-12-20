@@ -1276,11 +1276,24 @@ h1 {
 
 .quest-image {
   display: block;
-  width: 100%;
-  max-height: 180px;
-  object-fit: cover;
+  float: left;
+  width: clamp(72px, 13cqi, 112px);
+  aspect-ratio: 1;
+  object-fit: contain;
   border-radius: var(--radius-md);
-  margin-bottom: var(--space-md);
+  margin: 0 var(--space-md) var(--space-sm) 0;
+}
+
+@container quest-item (max-width: 430px) {
+  .quest-image {
+    float: none;
+    margin-inline: auto;
+  }
+
+  .quest-content:has(.quest-image) {
+    padding-right: 0;
+    overflow-wrap: anywhere;
+  }
 }
 
 .editor-thumb {

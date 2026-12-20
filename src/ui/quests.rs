@@ -145,48 +145,7 @@ pub fn quests_page(
         @if !quests.is_empty() {
             div class="quests-list" id="quest-list" style="view-transition-name: quest-list;" {
                 @for quest in quests {
-                    div class=(if quest.completed_today { "quest-item completed" } else if quest.is_past { "quest-item past" } else if quest.is_future { "quest-item future" } else { "quest-item" })
-                         id=(format!("quest-{}", quest.id))
-                         data-quest-id=(quest.id)
-                         style=(format!("view-transition-name: quest-{};", quest.id))
-                         data-view-transition="quest-morph" {
-                        div class="quest-content" {
-                            h3 { (quest.title.as_str()) }
-                            @if !quest.description.is_empty() {
-                                p { (quest.description.as_str()) }
-                            }
-                            span class="exp-value" { (quest.exp_value) " EXP" }
-                        }
-                        div class="quest-actions" {
-                            @if is_today {
-                                button class=(if quest.completed_today { "toggle-btn completed" } else { "toggle-btn" })
-                                     type="button"
-                                     data-on:click__prevent=[Some(PreEscaped(format!("@post('/quests/toggle', {{ payload: {{ quest_id: {}, client_id: $client_id }} }})", quest.id)))] {
-                                    @if quest.completed_today {
-                                        "✅ Quest Complete"
-                                    } @else {
-                                        "⚔️ Mark Complete"
-                                    }
-                                }
-                            } @else if quest.is_past {
-                                div class=(if quest.completed_today { "completion-status quest-status--past completed" } else { "completion-status quest-status--past" }) {
-                                    @if quest.completed_today {
-                                        "✅ Quest Complete"
-                                    } @else {
-                                        "💀 Quest Failed"
-                                    }
-                                }
-                            } @else {
-                                div class=(if quest.completed_today { "completion-status quest-status--future completed" } else { "completion-status quest-status--future" }) {
-                                    @if quest.completed_today {
-                                        "✅ Quest Complete"
-                                    } @else {
-                                        "🗺️ Adventure Awaits"
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    (super::fragments::toggle::toggle(quest))
                 }
             }
         } @else {
