@@ -11,6 +11,23 @@ use crate::models::{
 use crate::time;
 
 use super::{Database, SetOrRemove};
+
+pub(super) const ENSURE_WEEK_GOAL_SQL: &str = "INSERT INTO weekly_goals (week_start, exp_goal)
+    SELECT ?1, weekly_exp_goal FROM settings WHERE id = 1
+    AND NOT EXISTS (SELECT 1 FROM weekly_goals WHERE week_start <= ?1)";
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct FlexibleQuest {
+    pub(crate) id: i64,
+    pub(crate) title: String,
+    pub(crate) description: Option<String>,
+    pub(crate) exp_value: i32,
+    pub(crate) has_image: bool,
+    pub(crate) weekly_target: i32,
+    pub(crate) weekly_count: i64,
+    pub(crate) completed_on_selected_date: bool,
+}
+
 impl Database {
     #[must_use]
     #[allow(dead_code, reason = "test only")]
@@ -216,7 +233,7 @@ impl Database {
 
     // Quest operations
     #[instrument(name = "📋 get_quests_for_day", skip(self))]
-    /// Get all active quests for a specific day of the week
+    /// Get active fixed quests for a specific day of the week
     ///
     /// # Arguments
     ///
@@ -232,7 +249,8 @@ impl Database {
     pub async fn get_quests_for_day(&self, day_of_week: i32) -> Result<Vec<Quest>, sqlx::Error> {
         tracing::trace!(day_of_week, "📋 Fetching quests for day");
         let quests = sqlx::query_as::<_, Quest>(
-            "SELECT * FROM quests WHERE day_of_week = ? AND is_active = TRUE
+            "SELECT * FROM quests
+             WHERE day_of_week = ? AND is_active = TRUE AND weekly_target IS NULL
              ORDER BY sort_order, created_at, id",
         )
         .bind(day_of_week)
@@ -246,6 +264,30 @@ impl Database {
             quests.len()
         );
         Ok(quests)
+    }
+
+    pub(crate) async fn get_flexible_quests(
+        &self,
+        selected_date: NaiveDate,
+        week_start: NaiveDate,
+        week_end: NaiveDate,
+    ) -> Result<Vec<FlexibleQuest>, sqlx::Error> {
+        sqlx::query_as(
+            "SELECT q.id, q.title, q.description, q.exp_value, q.weekly_target,
+                q.image_data IS NOT NULL AS has_image,
+                (SELECT COUNT(*) FROM quest_completions c
+                 WHERE c.quest_id = q.id AND c.completed_date BETWEEN ?2 AND ?3) AS weekly_count,
+                EXISTS (SELECT 1 FROM quest_completions c
+                        WHERE c.quest_id = q.id AND c.completed_date = ?1) AS completed_on_selected_date
+             FROM quests q
+             WHERE q.is_active = TRUE AND q.weekly_target IS NOT NULL
+             ORDER BY q.sort_order, q.created_at, q.id",
+        )
+        .bind(selected_date)
+        .bind(week_start)
+        .bind(week_end)
+        .fetch_all(&self.pool)
+        .await
     }
 
     /// Get a quest by its ID
@@ -502,7 +544,8 @@ impl Database {
     ///
     /// # Returns
     ///
-    /// `ToggleResult` indicating whether the quest is now completed or not
+    /// `ToggleResult` indicating whether a completion was added, removed, or
+    /// blocked by the quest's weekly target.
     ///
     /// # Errors
     ///
@@ -512,60 +555,51 @@ impl Database {
         quest_id: i64,
         date: NaiveDate,
     ) -> Result<ToggleResult, sqlx::Error> {
-        tracing::debug!(quest_id, date = %date, "🎯 Toggling quest completion");
-        // First, verify the quest exists
-        let quest_exists = self.get_quest_by_id(quest_id).await?.is_some();
-        if !quest_exists {
-            tracing::warn!(quest_id, "❌ Quest not found for completion toggle");
-            return Err(sqlx::Error::RowNotFound); // Quest doesn't exist
-        }
+        let (week_start, week_end) = time::get_week_bounds(date);
 
-        let (week_start, _) = time::get_week_bounds(date);
-        self.ensure_week_goal(week_start).await?;
+        // Serialize the entire toggle, including admission against the weekly cap.
+        let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        let can_complete: bool = sqlx::query_scalar(
+            "SELECT weekly_target IS NULL OR weekly_target > (
+                 SELECT COUNT(*) FROM quest_completions
+                 WHERE quest_id = ?1 AND completed_date BETWEEN ?2 AND ?3)
+             FROM quests WHERE id = ?1",
+        )
+        .bind(quest_id)
+        .bind(week_start)
+        .bind(week_end)
+        .fetch_one(&mut *tx)
+        .await?;
 
-        // Check if already completed
-        let exists = self.is_quest_completed_today(quest_id, date).await?;
-
-        if exists {
-            // Already completed - delete it to un-complete
-            match sqlx::query(
-                "DELETE FROM quest_completions WHERE quest_id = ? AND completed_date = ?",
-            )
-            .bind(quest_id)
-            .bind(date)
-            .execute(&self.pool)
-            .await
-            {
-                Ok(_) => {
-                    tracing::info!(quest_id, date = %date, "📤 Quest marked as incomplete");
-                    Ok(ToggleResult::NewlyUncompleted)
-                }
-                Err(e) => Err(e),
-            }
-        } else {
-            // Not completed - insert to complete
-            match sqlx::query(
+        let deleted =
+            sqlx::query("DELETE FROM quest_completions WHERE quest_id = ? AND completed_date = ?")
+                .bind(quest_id)
+                .bind(date)
+                .execute(&mut *tx)
+                .await?;
+        let result = if deleted.rows_affected() > 0 {
+            ToggleResult::NewlyUncompleted
+        } else if can_complete {
+            sqlx::query(
                 "INSERT INTO quest_completions (quest_id, completed_date, quest_title, earned_exp)
                  SELECT id, ?, title, exp_value FROM quests WHERE id = ?",
             )
             .bind(date)
             .bind(quest_id)
-            .execute(&self.pool)
-            .await
-            {
-                Ok(result) if result.rows_affected() == 0 => Err(sqlx::Error::RowNotFound),
-                Ok(_) => {
-                    tracing::info!(quest_id, date = %date, "🎉 Quest completed! +EXP");
-                    Ok(ToggleResult::NewlyCompleted)
-                }
-                Err(sqlx::Error::Database(db_err)) if db_err.is_unique_violation() => {
-                    // Another concurrent operation already inserted - that's fine
-                    tracing::debug!(quest_id, date = %date, "Quest completion already recorded (concurrent)");
-                    Ok(ToggleResult::NoChange)
-                }
-                Err(e) => Err(e),
-            }
+            .execute(&mut *tx)
+            .await?;
+            ToggleResult::NewlyCompleted
+        } else {
+            ToggleResult::NoChange
+        };
+        if result != ToggleResult::NoChange {
+            sqlx::query(ENSURE_WEEK_GOAL_SQL)
+                .bind(week_start)
+                .execute(&mut *tx)
+                .await?;
         }
+        tx.commit().await?;
+        Ok(result)
     }
 
     // Settings operations

@@ -13,3 +13,5 @@ pub mod fragments;
 pub mod highscore;
 /// Quest list page for daily quest management.
 pub mod quests;
+/// Shared weekly EXP progress.
+pub mod week_meter;

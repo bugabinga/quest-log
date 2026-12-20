@@ -100,6 +100,9 @@ fn every_page_uses_rewriter_safe_datastar_expressions() {
         quests_total: 12,
         week_exp: 8,
         week_exp_max: 50,
+        week_available: 32,
+        week_capacity: 64,
+        archived: 0,
     };
     assert_rewriter_safe(
         "quests page",
@@ -118,6 +121,7 @@ fn every_page_uses_rewriter_safe_datastar_expressions() {
             0,
             0,
             &stats,
+            &maud::html! {},
         )
         .into_string(),
     );
@@ -133,7 +137,7 @@ fn every_page_uses_rewriter_safe_datastar_expressions() {
     }];
     assert_rewriter_safe(
         "bounty page",
-        &bounty_page(8, &rewards, false).into_string(),
+        &bounty_page(&stats, &rewards, false).into_string(),
     );
 
     assert_rewriter_safe(

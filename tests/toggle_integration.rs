@@ -67,7 +67,7 @@ async fn test_quest_toggle_integration() {
     let body_str = String::from_utf8(body.to_vec()).unwrap();
 
     assert!(body_str.contains("quest-item completed"));
-    assert!(body_str.contains("✅ Quest Complete"));
+    assert!(body_str.contains("Cleared!"));
     assert!(body_str.contains("expToday"));
 }
 
@@ -134,7 +134,7 @@ async fn test_quest_toggle_bidirectional() {
     let body_str = String::from_utf8(body.to_vec()).unwrap();
 
     assert!(!body_str.contains("quest-item completed"));
-    assert!(body_str.contains("⚔️ Mark Complete"));
+    assert!(body_str.contains("Complete</span>"));
 }
 
 #[tokio::test]

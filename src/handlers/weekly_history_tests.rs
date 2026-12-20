@@ -78,7 +78,7 @@ async fn earned_history_survives_in_place_edits_and_hard_deletes() -> TestResult
     .bind(original.id)
     .execute(&pool)
     .await?;
-    let daily = db.get_week_stats(monday, monday, sunday).await?;
+    let daily = db.get_week_stats_on(monday, monday, monday, sunday).await?;
     assert_eq!(
         (daily.exp_today, daily.exp_today_max, daily.week_exp),
         (19, 29, 19)
@@ -90,7 +90,7 @@ async fn earned_history_survives_in_place_edits_and_hard_deletes() -> TestResult
         .execute(&pool)
         .await?;
     assert_eq!(deleted.rows_affected(), 1);
-    let daily = db.get_week_stats(monday, monday, sunday).await?;
+    let daily = db.get_week_stats_on(monday, monday, monday, sunday).await?;
     assert_eq!((daily.exp_today, daily.week_exp), (19, 19));
     let lifetime = db.get_highscore_stats().await?;
     assert_eq!((lifetime.total_exp, lifetime.quests_completed), (19, 1));
@@ -99,7 +99,14 @@ async fn earned_history_survives_in_place_edits_and_hard_deletes() -> TestResult
     let page = history(&history_app(db), "QuestLog-TZ=UTC").await;
     time::reset_today();
     let page = page?;
-    assert!(page.contains("Read &lt;together&gt;") && page.contains("19 / 100 EXP"));
+    assert!(page.contains("Read &lt;together&gt;"));
+    let previous = page
+        .split("<summary>")
+        .nth(2)
+        .ok_or("Missing previous week")?;
+    assert!(previous.contains("19 / 29 EXP") && previous.contains("Goal 100 EXP"));
+    assert!(previous.contains("value=\"19\" max=\"29\""));
+    assert_eq!(page.matches("id=\"week-meter\"").count(), 1);
     assert!(
         !page.contains("Replacement")
             && !page.contains("Reopened quest")
@@ -148,7 +155,8 @@ async fn upgrade_estimates_existing_rows_without_guessing_goals_or_missing_snaps
             && page.contains("34 EXP")
             && page.contains("Includes estimates")
     );
-    assert!(page.contains("Goal not recorded") && !page.contains("34 / 100 EXP"));
+    assert!(page.contains("Goal not recorded") && page.contains("Capacity not recorded"));
+    assert!(!page.contains("class=\"history-progress\""));
     assert!(page.contains("Quest title unavailable") && page.contains("EXP unknown"));
     Ok(())
 }
@@ -173,7 +181,7 @@ async fn settings_change_uses_browser_monday_and_preserves_previous_goal() -> Te
     let prior = history(&app, "QuestLog-TZ=UTC").await;
     time::reset_today();
     let prior = prior?;
-    assert!(prior.contains("6 Jan – 12 Jan 2025") && prior.contains("0 / 100 EXP"));
+    assert!(prior.contains("6 Jan – 12 Jan 2025") && prior.contains("Goal 100 EXP"));
 
     let request = Request::builder()
         .uri("/editor/settings")
@@ -191,18 +199,20 @@ async fn settings_change_uses_browser_monday_and_preserves_previous_goal() -> Te
     let mut summaries = after.split("<summary>").skip(1);
     let current = summaries.next().ok_or("Missing current week")?;
     let previous = summaries.next().ok_or("Missing previous week")?;
+    assert!(current.contains("This week") && current.contains("13 Jan – 19 Jan 2025"));
     assert!(
-        current.contains("This week")
-            && current.contains("13 Jan – 19 Jan 2025")
-            && current.contains("0 / 160 EXP")
+        after
+            .split("<summary>")
+            .next()
+            .is_some_and(|meter| meter.contains("Goal 160 EXP"))
     );
-    assert!(previous.contains("6 Jan – 12 Jan 2025") && previous.contains("0 / 100 EXP"));
+    assert!(previous.contains("6 Jan – 12 Jan 2025") && previous.contains("Goal 100 EXP"));
 
     time::set_fake_datetime("2025-01-27T12:00:00Z".parse()?);
     let later = history(&app, "QuestLog-TZ=UTC").await;
     time::reset_today();
     let later = later?;
     assert!(later.contains("20 Jan – 26 Jan 2025"));
-    assert_eq!(later.matches("0 / 160 EXP").count(), 3);
+    assert_eq!(later.matches("Goal 160 EXP").count(), 3);
     Ok(())
 }

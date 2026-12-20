@@ -4,16 +4,19 @@ use chrono::{Datelike, Days, NaiveDate};
 use maud::{Markup, html};
 
 use crate::handlers::stats::WeekHistory;
-use crate::models::HighscoreStats;
+use crate::models::{HighscoreStats, QuestStats};
 use crate::ui::base::{PageData, base_page};
+use crate::ui::week_meter::week_meter;
 
 pub(crate) fn weekly_highscore_page(
     stats: &HighscoreStats,
+    current_stats: &QuestStats,
     current_week: NaiveDate,
     weeks: &BTreeMap<NaiveDate, WeekHistory>,
 ) -> Markup {
     let body_content = html! {
         h1 class="rainbow-text" { "🏆 Highscore 🏆" }
+        (week_meter(current_stats))
         h2 { "📜 Weekly Quest History" }
         div class="history-weeks" {
             @for (&start, week) in weeks.iter().rev() {
@@ -59,18 +62,24 @@ fn history_week(start: NaiveDate, is_current: bool, week: &WeekHistory) -> Marku
                         " – " (end.format("%-d %b %Y"))
                     }
                 }
-                span class="history-score" {
-                    strong {
-                        (earned)
-                        @if let Some(goal) = week.goal { " / " (goal) }
-                        " EXP"
+                @if !is_current || estimated || unknown {
+                    span class="history-score" {
+                        @if !is_current {
+                            strong {
+                                (earned)
+                                @if let Some(capacity) = week.capacity { " / " (capacity) }
+                                " EXP"
+                            }
+                            @if week.capacity.is_none() { small { "Capacity not recorded" } }
+                            @if let Some(goal) = week.goal { small { "Goal " (goal) " EXP" } }
+                            @else { small { "Goal not recorded" } }
+                        }
+                        @if estimated { small { "Includes estimates" } }
+                        @if unknown { small { "Some EXP unknown" } }
                     }
-                    @if week.goal.is_none() { small { "Goal not recorded" } }
-                    @if estimated { small { "Includes estimates" } }
-                    @if unknown { small { "Some EXP unknown" } }
                 }
-                @if let Some(goal) = week.goal.filter(|&goal| goal > 0) {
-                    progress class="history-progress" aria-label="Weekly EXP" value=(earned.clamp(0, i64::from(goal))) max=(goal) {}
+                @if !is_current && !unknown && let Some(capacity) = week.capacity.filter(|&capacity| capacity > 0) {
+                    progress class="history-progress" aria-label="Weekly EXP" value=(earned.clamp(0, i64::from(capacity))) max=(capacity) {}
                 }
             }
             @if week.days.is_empty() {

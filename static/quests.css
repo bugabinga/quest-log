@@ -1,0 +1,286 @@
+/* Quest journal: artwork, story and action never compete for the same line. */
+.quests-list,
+#weekly-quests {
+  container: journal / inline-size;
+  margin-block: 1.4rem;
+}
+
+#weekly-quests-heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font-size: clamp(0.9rem, 3.8vw, 1.2rem);
+  color: #ffda92;
+  margin: 2rem 0 0;
+}
+
+#weekly-quests-heading::after {
+  content: "";
+  flex: 1;
+  height: 3px;
+  background: linear-gradient(90deg, #ba8647, transparent);
+}
+
+.weekly-quest-hint,
+.quest-story {
+  font: 1rem/1.45 system-ui, sans-serif;
+  color: #c9d6eb;
+  margin: 0.4rem 0 1rem;
+}
+
+.quest-item {
+  --metal: #b88245;
+  --shine: #ffdc92;
+  --panel: #232945;
+  --portrait: 6rem;
+  position: relative;
+  display: grid;
+  grid-template-areas: 'art title action' 'art story action' 'art loot action';
+  grid-template-columns: var(--portrait) minmax(0, 1fr) 10.5rem;
+  gap: 0.45rem 1.2rem;
+  align-items: center;
+  padding: 1.25rem;
+  margin-block: 1rem;
+  background: radial-gradient(ellipse at top left, var(--panel), transparent
+    80%), #0e1424;
+  border: 2px solid var(--metal);
+  border-radius: 0.4rem;
+  box-shadow: inset 0 0 0 3px #090e1b, inset 0 0 0 4px #ffffff18, 0 5px 0
+    #050812;
+}
+
+.quest-item::before,
+.quest-item::after {
+  content: '';
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+  background: var(--shine);
+  border: 2px solid var(--metal);
+  box-shadow: 0 0 0 2px #0e1424;
+}
+.quest-item::before {
+  left: -3px;
+  top: -3px;
+}
+.quest-item::after {
+  right: -3px;
+  bottom: -3px;
+}
+
+.quest-art {
+  grid-area: art;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  width: 100%;
+  border: 2px solid var(--metal);
+  box-sizing: border-box;
+  background: #19192f;
+  box-shadow: 0 0 0 3px #080c18, 0 0 0 4px #ffffff24;
+  overflow: hidden;
+  border-radius: 0.2rem;
+}
+.quest-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.quest-emblem {
+  width: 62%;
+  aspect-ratio: 1;
+  background: linear-gradient(90deg, var(--shine) 50%, var(--metal) 50%);
+  clip-path: polygon(50% 0, 95% 16%, 90% 65%, 50% 100%, 10% 65%, 5% 16%);
+}
+
+.quest-item h3 {
+  grid-area: title;
+  color: #fff1cd;
+  font: 400 clamp(.85rem, 2cqi, 1.1rem)/1.55 'Pixel Font', monospace;
+  text-shadow: 2px 3px #090d17;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.quest-story {
+  grid-area: story;
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+.quest-loot {
+  grid-area: loot;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.45rem 1rem;
+}
+.exp-value {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  color: #ffda79;
+  font: 400 .76rem/1.6 'Pixel Font', monospace;
+  text-shadow: 1px 2px #5e3307;
+}
+.exp-value::before {
+  content: '';
+  width: .85rem;
+  height: 1.1rem;
+  background: linear-gradient(110deg, #fffada 25%, #ffdb57 26% 50%, #ee9e25 51%
+    76%, #a85117 77%);
+  clip-path: polygon(50% 0,100% 45%,50% 100%,0 45%);
+}
+.weekly-quest-count,
+.quest-actions {
+  font: 600 .88rem/1.4 system-ui, sans-serif;
+  color: #bfcbdf;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+}
+.quest-runes {
+  display: flex;
+  gap: .35rem;
+  padding: 0 .1rem;
+}
+.quest-runes i {
+  width: .55rem;
+  height: .55rem;
+  border: 1px solid #8796b7;
+  background: #0c0e1a;
+  transform: rotate(45deg);
+}
+.quest-runes .lit {
+  background: #68efcd;
+  border-color: #b8ffef;
+  box-shadow: 0 0 6px #26ccae;
+}
+.quest-actions {
+  grid-area: action;
+  flex-direction: column;
+  justify-content: center;
+}
+.quest-verdict {
+  color: var(--shine);
+  font: .72rem/1.6 'Pixel Font', monospace;
+}
+.toggle-btn {
+  width: 100%;
+  min-height: 3.35rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .62rem;
+  font: 400 .74rem/1.5 'Pixel Font', monospace;
+  color: #321708;
+  background: linear-gradient(#ffe69d, #f8bc50 50%, #eea23c 51%, #ffd077);
+  border: 2px solid #ffde84;
+  border-radius: 5px;
+  box-shadow: inset 0 2px #fff3bb, 0 4px #914321, 0 5px 0 2px #070914;
+  padding: .4rem;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: filter .16s, transform .15s;
+}
+.quest-sigil {
+  width: 1.65rem;
+  height: 1.65rem;
+  background: url('/quest-sword.svg') center/contain no-repeat;
+  flex-shrink: 0;
+}
+.toggle-btn:focus-visible {
+  outline: 3px solid white;
+  outline-offset: 5px;
+}
+@media (hover: hover) {
+  .toggle-btn:hover {
+    filter: brightness(1.13);
+    transform: translateY(-2px);
+  }
+  .toggle-btn:hover .quest-sigil {
+    transform: rotate(-12deg);
+  }
+}
+.toggle-btn:active {
+  transform: translateY(3px);
+}
+.quest-item:is(.completed, .weekly-quest--mastered, :has(.toggle-btn.completed)) {
+  --metal: #409a89;
+  --shine: #9af9cf;
+  --panel: #143d39;
+}
+.toggle-btn.completed {
+  color: #adffda;
+  border-color: #56d6aa;
+  background: linear-gradient(#155349, #103635);
+  box-shadow: inset 0 2px #2b7561, 0 4px #082924, 0 5px 0 2px #060e15;
+}
+.toggle-btn.completed .quest-sigil {
+  background-image: url('/quest-seal.svg');
+  animation: stamp .4s ease-out;
+}
+.toggle-btn small {
+  display: block;
+  font: 500 .8rem/1.3 system-ui, sans-serif;
+  color: #c9e7da;
+}
+@keyframes stamp {
+  from {
+    transform: scale(1.7) rotate(-30deg);
+    opacity: 0;
+  }
+  65% {
+    transform: scale(.85);
+    filter: brightness(1.7);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+.quest-item:is(.future,.past) {
+  --metal: #586785;
+  --shine: #afc1de;
+}
+.quest-item.future .quest-image {
+  filter: saturate(.55);
+}
+.weekly-quest--mastered {
+  --portrait: 4rem;
+  padding-block: .9rem;
+}
+
+@container journal (max-width: 640px) {
+  .quest-item {
+    --portrait: 3.65rem;
+    grid-template-columns: var(--portrait) minmax(0, 1fr);
+    grid-template-areas: 'art title' 'story story' 'loot loot' 'action action';
+    gap: .75rem .9rem;
+    padding: 1rem;
+  }
+  .quest-item h3 {
+    font-size: clamp(.74rem, 4cqi, .94rem);
+  }
+  .quest-loot {
+    justify-content: space-between;
+  }
+  .quest-actions:empty {
+    display: none;
+  }
+  .quest-story {
+    font-size: 1rem;
+  }
+  .quest-item:not(:has(.quest-story)) {
+    grid-template-areas: 'art title' 'loot loot' 'action action';
+  }
+}
+@media (max-width: 600px) {
+  body:has(#quest-list),
+  #app:has(#quest-list),
+  #main-content:has(#quest-list) {
+    padding-inline: .4rem;
+    margin-inline: 0;
+  }
+}

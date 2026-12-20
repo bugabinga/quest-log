@@ -54,13 +54,10 @@ async fn bounty_handler(
     let today = time::today_with_timezone(tz.as_deref());
     let (week_start, week_end) = time::get_week_bounds(today);
 
-    let week_exp = db
-        .calculate_weekly_exp(week_start, week_end)
+    let progress = db
+        .get_week_stats_on(today, today, week_start, week_end)
         .await
-        .unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "⚠️ Failed to calculate weekly EXP");
-            0
-        });
+        .map_err(AppError::Database)?;
 
     let rewards = db
         .get_weekly_reward_status(week_start, today)
@@ -73,7 +70,7 @@ async fn bounty_handler(
     let all_rewards_claimed =
         !rewards.is_empty() && rewards.iter().all(|r| r.state == ClaimState::Claimed);
 
-    let html = ui::bounty::bounty_page(week_exp, &rewards, all_rewards_claimed);
+    let html = ui::bounty::bounty_page(&progress, &rewards, all_rewards_claimed);
 
     Ok(axum::response::Html(html.into_string()).into_response())
 }
@@ -173,8 +170,7 @@ pub async fn claim_reward(
         !rewards.is_empty() && rewards.iter().all(|r| r.state == ClaimState::Claimed);
 
     let rewards_html =
-        ui::fragments::weekly_rewards::weekly_rewards(week_exp, &rewards, all_rewards_claimed)
-            .into_string();
+        ui::fragments::weekly_rewards::weekly_rewards(&rewards, all_rewards_claimed).into_string();
 
     if all_rewards_claimed && let Err(e) = db.create_weekly_champion(week_start).await {
         tracing::warn!(error = %e, "Failed to create weekly champion");

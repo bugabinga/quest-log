@@ -35,6 +35,7 @@ pub fn editor_page(
             "_questDescription": "",
             "_questExpValue": 10,
             "_questDayOfWeek": 0,
+            "_questFlexible": false,
             "_questImage": [],
             "_showRewardForm": false,
             "_editingRewardId": null,
@@ -157,7 +158,7 @@ fn editor_quests_panel(quests: &[Quest]) -> Markup {
                 h2 { "Live quests" }
                 button
                     class="editor-btn editor-btn--primary"
-                    data-on:click="$_showQuestForm = true; $_editingQuestId = null; $_questTitle = ''; $_questDescription = ''; $_questExpValue = 10; $_questDayOfWeek = 0; $_questImage = []; document.getElementById('quest-image').value = ''" {
+                    data-on:click="$_showQuestForm = true; $_editingQuestId = null; $_questFlexible = false; $_questTitle = ''; $_questDescription = ''; $_questExpValue = 10; $_questDayOfWeek = 0; $_questImage = []; document.getElementById('quest-image').value = ''" {
                     "+ Add Quest"
                 }
             }
@@ -188,8 +189,9 @@ fn editor_quests_panel(quests: &[Quest]) -> Markup {
 
                     div class="form-row" {
                         div class="form-group" {
-                            label for="quest-day" { "Day of Week" }
-                            select id="quest-day" data-bind="_questDayOfWeek" {
+                            p data-show="$_questFlexible" { "Flexible quest. Change repetitions in Week." }
+                            label for="quest-day" data-show="!$_questFlexible" { "Day of Week" }
+                            select id="quest-day" data-show="!$_questFlexible" data-bind="_questDayOfWeek" {
                                 @for (i, name) in DAY_NAMES.iter().enumerate() {
                                     option value=(i) { (name) }
                                 }
@@ -364,7 +366,13 @@ pub(crate) fn quests_table(quests: &[Quest]) -> Markup {
                             (quest.title)
                         }
                         td { (quest.exp_value) }
-                        td { (day_name(quest.day_of_week)) }
+                        td {
+                            @if let Some(target) = quest.weekly_target {
+                                (target) "× / week"
+                            } @else {
+                                (day_name(quest.day_of_week))
+                            }
+                        }
                         td {
                             @if quest.is_active {
                                 span class="status-badge status-badge--active" { "Active" }

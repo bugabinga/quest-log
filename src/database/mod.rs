@@ -63,6 +63,7 @@ pub struct Database {
 pub(crate) mod plan;
 mod queries;
 mod queries_core;
+pub(crate) use queries_core::FlexibleQuest;
 mod queries_stats;
 mod queries_weekly;
 #[cfg(test)]

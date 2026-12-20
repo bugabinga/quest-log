@@ -227,6 +227,7 @@ pub async fn edit_quest_handler(
         "_questDescription": quest.description,
         "_questExpValue": quest.exp_value,
         "_questDayOfWeek": quest.day_of_week,
+        "_questFlexible": quest.weekly_target.is_some(),
         "_questImage": []
     });
 

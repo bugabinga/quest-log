@@ -1,12 +1,13 @@
-use crate::models::WeeklyRewardDisplay;
+use crate::models::{QuestStats, WeeklyRewardDisplay};
 use crate::ui::base::{PageData, base_page};
 use crate::ui::fragments::weekly_rewards::weekly_rewards;
+use crate::ui::week_meter::week_meter;
 use maud::html;
 
 /// Renders the bounty board page showing weekly rewards and EXP progress.
 #[must_use]
 pub fn bounty_page(
-    week_exp: i32,
+    stats: &QuestStats,
     rewards: &[WeeklyRewardDisplay],
     all_rewards_claimed: bool,
 ) -> maud::Markup {
@@ -21,7 +22,8 @@ pub fn bounty_page(
         p class="bounty-intro" { "Ye seekin' adventure, traveler? Check out these Weekly Bounties fer yer chances at glory!" }
 
         div class="bounty-content" {
-            (weekly_rewards(week_exp, rewards, all_rewards_claimed))
+            (week_meter(stats))
+            (weekly_rewards(rewards, all_rewards_claimed))
         }
 
         div class="bounty-footer" {

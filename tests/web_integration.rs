@@ -230,9 +230,9 @@ async fn test_quest_toggle_integration() {
         .unwrap();
     let body_str = String::from_utf8(body.to_vec()).unwrap();
 
-    // Should contain quest title and "⚔️ Mark Complete" button
+    // The title and completion action are both visible.
     assert!(body_str.contains("Toggle Test Quest"));
-    assert!(body_str.contains("⚔️ Mark Complete"));
+    assert!(body_str.contains("Complete</span>"));
     assert!(body_str.contains("expToday"));
 
     let json_data = format!(r#"{{"quest_id":{}}}"#, quest.id);
@@ -255,9 +255,9 @@ async fn test_quest_toggle_integration() {
         .unwrap();
     let body_str = String::from_utf8(body.to_vec()).unwrap();
 
-    // Response should contain quest with "completed" class and "✅ Quest Complete"
+    // Response should contain quest with "completed" class and "Cleared!"
     assert!(body_str.contains("quest-item completed"));
-    assert!(body_str.contains("✅ Quest Complete"));
+    assert!(body_str.contains("Cleared!"));
     assert!(body_str.contains("expToday"));
 
     // Test toggling back to incomplete (bidirectional toggle)
@@ -283,7 +283,7 @@ async fn test_quest_toggle_integration() {
 
     // Response should show quest un-completed (bidirectional toggle)
     assert!(!body_str.contains("quest-item completed"));
-    assert!(body_str.contains("⚔️ Mark Complete"));
+    assert!(body_str.contains("Complete</span>"));
     assert!(body_str.contains("expToday"));
 
     println!("Quest toggle integration test completed successfully");
@@ -916,7 +916,7 @@ async fn test_toggle_returns_proper_datastar_html() {
         "Response should contain expToday signal patch"
     );
     assert!(
-        body_str.contains("✅ Quest Complete"),
+        body_str.contains("Cleared!"),
         "Response should contain completed button text"
     );
 

@@ -17,6 +17,7 @@ use crate::sse_response;
 use crate::state::AppState;
 use crate::time;
 use crate::ui::fragments::day_header::day_header;
+use crate::ui::fragments::flex::weekly_quests;
 use crate::ui::fragments::nav_buttons::nav_buttons;
 use crate::ui::fragments::quest_list::quest_list;
 use crate::ui::fragments::today_button::today_button;
@@ -91,7 +92,7 @@ pub async fn navigate(
         .collect();
 
     let quest_stats = db
-        .get_week_stats(selected_date, week_start, week_end)
+        .get_week_stats_on(selected_date, today, week_start, week_end)
         .await
         .map_err(AppError::Database)?;
 
@@ -127,6 +128,12 @@ pub async fn navigate(
     let nav_left_html = nav_buttons(&class_left, can_navigate_left, &prev_date).into_string();
     let nav_right_html = nav_buttons(&class_right, can_navigate_right, &next_date).into_string();
     let quest_list_html = quest_list(&quests_display, is_today).into_string();
+    let flexible = db
+        .get_flexible_quests(selected_date, week_start, week_end)
+        .await?;
+    let weekly_quests_html = weekly_quests(&flexible, selected_date, is_today).into_string();
+    let week_meter_html = crate::ui::week_meter::week_meter(&quest_stats).into_string();
+    let archived_html = crate::ui::quests::archived(&quest_stats).into_string();
 
     let date_iso = time::format_date_iso(selected_date);
     let url_path = if is_today {
@@ -142,7 +149,6 @@ pub async fn navigate(
         "expToday": quest_stats.exp_today,
         "expTodayMax": quest_stats.exp_today_max,
         "weekExp": quest_stats.week_exp,
-        "weekExpMax": quest_stats.week_exp_max,
         "questsCompleted": quest_stats.quests_completed,
         "questsTotal": quest_stats.quests_total,
         "currentDay": current_day,
@@ -150,7 +156,7 @@ pub async fn navigate(
     });
 
     let combined_html = format!(
-        "{day_header_html}\n{today_btn_html}\n{nav_left_html}\n{nav_right_html}\n{quest_list_html}"
+        "{day_header_html}\n{today_btn_html}\n{nav_left_html}\n{nav_right_html}\n{quest_list_html}\n{weekly_quests_html}\n{week_meter_html}\n{archived_html}"
     );
 
     let events: Vec<Event> = vec![

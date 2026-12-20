@@ -51,6 +51,10 @@ pub fn base_page(data: &PageData) -> maud::Markup {
                 link rel="manifest" href="/manifest.json";
                 link rel="icon" href="/favicon.png" type="image/png";
                 link rel="stylesheet" href="/style.css";
+                link rel="stylesheet" href="/week-meter.css";
+                @if data.weekday.is_some() {
+                    link rel="stylesheet" href="/quests.css";
+                }
                 script type="module" src="/vendor/datastar.js" {}
                 script type="module" src="/js/app.js" {}
                 @if let Some(ref extra_scripts) = data.extra_scripts {

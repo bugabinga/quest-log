@@ -59,15 +59,10 @@ impl Database {
             return Ok(exp_goal);
         }
 
-        sqlx::query(
-            "INSERT INTO weekly_goals (week_start, exp_goal)
-             SELECT ?, weekly_exp_goal FROM settings WHERE id = 1
-             AND NOT EXISTS (SELECT 1 FROM weekly_goals WHERE week_start <= ?)",
-        )
-        .bind(week_start)
-        .bind(week_start)
-        .execute(&self.pool)
-        .await?;
+        sqlx::query(super::queries_core::ENSURE_WEEK_GOAL_SQL)
+            .bind(week_start)
+            .execute(&self.pool)
+            .await?;
 
         sqlx::query_scalar(GOAL)
             .bind(week_start)
@@ -75,62 +70,95 @@ impl Database {
             .await
     }
 
-    #[instrument(name = "📊 get_week_stats", skip(self))]
-    /// Get statistics for a week
-    ///
-    /// # Arguments
-    ///
-    /// * `selected_date` - Date whose daily statistics to return
-    /// * `week_start` - Start date of the week (inclusive)
-    /// * `week_end` - End date of the week (inclusive)
-    ///
-    /// # Returns
-    ///
-    /// Weekly statistics including completed quests and experience
+    /// Observed weekly capacities strictly before the displayed week.
     ///
     /// # Errors
+    /// Returns database errors.
+    pub async fn get_week_capacities(
+        &self,
+        before: NaiveDate,
+    ) -> Result<Vec<(NaiveDate, i32)>, sqlx::Error> {
+        sqlx::query_as("SELECT week_start, capacity FROM weekly_capacities WHERE week_start < ?")
+            .bind(before)
+            .fetch_all(&self.pool)
+            .await
+    }
+
+    /// Daily stats follow navigation; weekly availability always follows today.
     ///
-    /// Returns an error if any of the database queries fail
-    pub async fn get_week_stats(
+    /// # Errors
+    /// Returns database errors.
+    pub async fn get_week_stats_on(
         &self,
         selected_date: NaiveDate,
+        today: NaiveDate,
         week_start: NaiveDate,
         week_end: NaiveDate,
     ) -> Result<crate::models::QuestStats, sqlx::Error> {
-        tracing::debug!(selected_date = %selected_date, week_start = %week_start, week_end = %week_end, "📊 Getting week stats");
-        let day_of_week = selected_date.weekday().num_days_from_sunday().cast_signed();
-
-        let (earned_exp, completed, remaining_exp, remaining): (i64, i64, i64, i64) =
+        let weekday = selected_date.weekday().num_days_from_sunday().cast_signed();
+        let (earned_exp, completed, archived, remaining_exp, remaining): (i64, i64, i64, i64, i64) =
             sqlx::query_as(
-                "SELECT earned.exp, earned.count, remaining.exp, remaining.count
+                "SELECT earned.exp, earned.count, earned.archived, remaining.exp, remaining.count
                  FROM (
-                     SELECT COALESCE(SUM(earned_exp), 0) AS exp, COUNT(*) AS count
-                     FROM quest_completions WHERE completed_date = ?1
+                     SELECT COALESCE(SUM(c.earned_exp), 0) AS exp, COUNT(*) AS count,
+                            COUNT(*) - COUNT(q.id) AS archived
+                     FROM quest_completions c LEFT JOIN quests q
+                       ON q.id = c.quest_id AND q.is_active AND
+                          (q.weekly_target IS NOT NULL OR q.day_of_week = ?2)
+                     WHERE c.completed_date = ?1
                  ) AS earned
                  CROSS JOIN (
                      SELECT COALESCE(SUM(q.exp_value), 0) AS exp, COUNT(*) AS count
-                     FROM quests q WHERE q.day_of_week = ?2 AND q.is_active = TRUE
+                     FROM quests q WHERE q.day_of_week = ?2 AND q.is_active AND q.weekly_target IS NULL
                      AND NOT EXISTS (
                          SELECT 1 FROM quest_completions c
                          WHERE c.quest_id = q.id AND c.completed_date = ?1
                      )
                  ) AS remaining",
             )
-            .bind(selected_date)
-            .bind(day_of_week)
-            .fetch_one(&self.pool)
-            .await?;
+            .bind(selected_date).bind(weekday).fetch_one(&self.pool).await?;
 
-        let week_exp = self.calculate_weekly_exp(week_start, week_end).await?;
-        let week_exp_max = self.ensure_week_goal(week_start).await?;
-
+        // Start with immutable earned EXP, even for retired cards. Price only
+        // uncompleted slots at current rates. Each remaining date fits one flex rep.
+        let (earned, unearned, available, recorded): (i64, i64, i64, Option<i32>) = sqlx::query_as(
+            "WITH done AS (
+                SELECT quest_id, completed_date, earned_exp FROM quest_completions
+                WHERE completed_date BETWEEN ?1 AND ?2
+             ), slots AS (
+                SELECT q.exp_value,
+                  CASE WHEN q.weekly_target IS NULL THEN COUNT(d.quest_id) = 0
+                       ELSE MAX(0, q.weekly_target - COUNT(d.quest_id)) END AS left_count,
+                  CASE WHEN q.weekly_target IS NULL THEN (q.day_of_week + 6) % 7 >= ?3
+                       ELSE 7 - ?3 - COUNT(d.quest_id) FILTER (WHERE d.completed_date >= ?4) END AS days_left
+                FROM quests q LEFT JOIN done d ON d.quest_id = q.id
+                   AND (q.weekly_target IS NOT NULL OR
+                        q.day_of_week = CAST(strftime('%w', d.completed_date) AS INTEGER))
+                WHERE q.is_active GROUP BY q.id
+             )
+             SELECT (SELECT COALESCE(SUM(earned_exp), 0) FROM done),
+                    COALESCE(SUM(exp_value * left_count), 0),
+                    COALESCE(SUM(exp_value * MIN(left_count, days_left)), 0),
+                    (SELECT capacity FROM weekly_capacities WHERE week_start = ?1)
+             FROM slots"
+        ).bind(week_start).bind(week_end).bind((today - week_start).num_days().clamp(0,7))
+            .bind(today).fetch_one(&self.pool).await?;
+        let capacity = capped_i32(earned.saturating_add(unearned));
+        if recorded != Some(capacity) {
+            sqlx::query("INSERT INTO weekly_capacities (week_start, capacity) VALUES (?, ?)
+                         ON CONFLICT(week_start) DO UPDATE SET capacity = excluded.capacity
+                         WHERE NOT EXISTS (SELECT 1 FROM weekly_capacities WHERE week_start > excluded.week_start)")
+                .bind(week_start).bind(capacity).execute(&self.pool).await?;
+        }
         Ok(crate::models::QuestStats {
+            archived: capped_i32(archived),
             exp_today: capped_i32(earned_exp),
             exp_today_max: capped_i32(earned_exp.saturating_add(remaining_exp)),
             quests_completed: capped_i32(completed),
             quests_total: capped_i32(completed.saturating_add(remaining)),
-            week_exp,
-            week_exp_max,
+            week_exp: capped_i32(earned),
+            week_exp_max: self.ensure_week_goal(week_start).await?,
+            week_capacity: capacity,
+            week_available: capped_i32(available),
         })
     }
 

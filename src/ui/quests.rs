@@ -20,20 +20,20 @@ pub fn quests_page(
     selected_weekday: u8,
     current_day: u8,
     stats: &QuestStats,
+    weekly_quests: &maud::Markup,
 ) -> maud::Markup {
     let signals = format!(
-        "{{expToday: {}, expTodayMax: {}, weekExp: {}, weekExpMax: {}, questsCompleted: {}, questsTotal: {}, currentDay: {}, isToday: {}}}",
+        "{{expToday: {}, expTodayMax: {}, weekExp: {}, questsCompleted: {}, questsTotal: {}, currentDay: {}, isToday: {}}}",
         stats.exp_today,
         stats.exp_today_max,
         stats.week_exp,
-        stats.week_exp_max,
         stats.quests_completed,
         stats.quests_total,
         current_day,
         if is_today { "true" } else { "false" }
     );
 
-    let computed = "({expTodayPercent: () => Math.round(Math.min(100, Math.max(0, $expToday / Math.max($expTodayMax, 1) * 100))), weekExpPercent: () => Math.round(Math.min(100, Math.max(0, $weekExp / Math.max($weekExpMax, 1) * 100)))})".to_string();
+    let computed = "({expTodayPercent: () => Math.round(Math.min(100, Math.max(0, $expToday / Math.max($expTodayMax, 1) * 100)))})".to_string();
 
     let nav_left_onclick = if can_navigate_left {
         Some(PreEscaped(format!(
@@ -95,7 +95,7 @@ pub fn quests_page(
 
         div class="stats-panel" id="stats-panel" {
             div class="stat-row" {
-                span class="stat-label" { "Today's EXP:" }
+                span class="stat-label" data-text="$isToday ? 'Today’s EXP:' : 'Day EXP:'" { "Day EXP:" }
                 span class="stat-value" id="exp-counter" {
                     span data-text=(PreEscaped("$expToday")) {}
                     " / "
@@ -104,20 +104,6 @@ pub fn quests_page(
             }
             div class="progress-bar" {
                 div class="progress-fill" data-style:width=(PreEscaped("$expTodayPercent + '%'")) {}
-            }
-            @if stats.week_exp_max > 0 {
-                div class="stat-row" {
-                    span class="stat-label" { "Weekly Progress:" }
-                    span class="stat-value" {
-                        span data-text=(PreEscaped("$weekExp")) {}
-                        " / "
-                        span data-text=(PreEscaped("$weekExpMax")) {}
-                        " EXP"
-                    }
-                }
-                div class="progress-bar weekly" {
-                    div class="progress-fill" data-style:width=(PreEscaped("$weekExpPercent + '%'")) {}
-                }
             }
             div class="stat-row" {
                 span class="stat-label" { "Quests Completed:" }
@@ -129,32 +115,15 @@ pub fn quests_page(
             }
         }
 
-        @let archived = usize::try_from(stats.quests_completed).unwrap_or_default()
-            .saturating_sub(quests.iter().filter(|q| q.completed_today).count());
-        @if archived > 0 {
-            p {
-                "Completed before the schedule changed: " (archived) ". "
-                a href="/highscore" { "See earned EXP" }
-            }
-        }
+        (super::week_meter::week_meter(stats))
+        (archived(stats))
 
         @if !error_message.is_empty() {
             div class="error-message" { (error_message) }
         }
 
-        @if !quests.is_empty() {
-            div class="quests-list" id="quest-list" style="view-transition-name: quest-list;" {
-                @for quest in quests {
-                    (super::fragments::toggle::toggle(quest))
-                }
-            }
-        } @else {
-            div class="quests-list" id="quest-list" style="view-transition-name: quest-list;" {
-                @if archived == 0 {
-                    p class="no-quests" { "Your parent forgot to assign quests for this day! Time to create some adventures! 🎮" }
-                }
-            }
-        }
+        (super::fragments::quest_list::quest_list(quests, is_today))
+        (weekly_quests)
     };
 
     let page_data = PageData {
@@ -169,4 +138,19 @@ pub fn quests_page(
     };
 
     base_page(&page_data)
+}
+
+/// Keep retired completions visible when navigating between days.
+#[must_use]
+pub fn archived(stats: &QuestStats) -> maud::Markup {
+    html! {
+        div id="archived-completions" {
+            @if stats.archived > 0 {
+                p {
+                    "Completed before the schedule changed: " (stats.archived) ". "
+                    a href="/highscore" { "See earned EXP" }
+                }
+            }
+        }
+    }
 }

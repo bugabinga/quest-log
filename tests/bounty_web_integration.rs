@@ -64,6 +64,54 @@ async fn test_bounty_page_returns_200() {
 }
 
 #[tokio::test]
+async fn bounty_meter_distinguishes_earned_available_and_missed_exp()
+-> Result<(), Box<dyn std::error::Error>> {
+    let db = Database::with_pool(SqlitePool::connect("sqlite::memory:").await?);
+    db.migrate().await?;
+    for (title, day_of_week, exp_value) in
+        [("Monday", 1, 40), ("Tuesday", 2, 30), ("Friday", 5, 20)]
+    {
+        let quest = db
+            .create_quest(CreateQuestRequest {
+                title: title.into(),
+                description: None,
+                exp_value: Some(exp_value),
+                day_of_week,
+            })
+            .await?;
+        if day_of_week == 1 {
+            db.toggle_quest_completion(quest.id, "2025-01-06".parse()?)
+                .await?;
+        }
+    }
+
+    let app = Router::new()
+        .route("/bounty", get(handlers::bounty::bounty))
+        .with_state(AppState::new(db, broadcast::channel(8).0));
+    quest_log::time::set_fake_datetime("2025-01-08T12:00:00Z".parse()?);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/bounty")
+                .header("X-Timezone", "UTC")
+                .body(Body::empty())?,
+        )
+        .await;
+    quest_log::time::reset_today();
+    let response = response?;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
+    let page = std::str::from_utf8(&body)?;
+    assert_eq!(page.matches("id=\"week-meter\"").count(), 1);
+    assert!(page.contains("<strong>40</strong> / 90 EXP"));
+    assert!(
+        page.contains("Still earnable</dt><dd>20 EXP") && page.contains("Missed</dt><dd>30 EXP")
+    );
+    assert!(page.contains("Max achievable: <strong>60 EXP"));
+    Ok(())
+}
+
+#[tokio::test]
 async fn test_bounty_page_contains_rewards() {
     let pool = SqlitePool::connect("sqlite::memory:")
         .await

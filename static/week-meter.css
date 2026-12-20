@@ -1,0 +1,167 @@
+.week-meter {
+  --week-earned: linear-gradient(90deg, oklch(0.52 0.14 163), oklch(0.76 0.13 161));
+  --week-available: repeating-linear-gradient(135deg, #547aa4 0 3px, #2e4767 3px 6px);
+  --week-missed: repeating-linear-gradient(135deg, #5c4950 0 2px, #312934 2px 6px);
+  --week-gold: #f7d88e;
+  display: grid;
+  gap: 0.65rem;
+  min-width: 0;
+  margin-block: 0.75rem 1rem;
+  padding: clamp(0.65rem, 3vw, 1rem);
+  border: 1px solid #664832;
+  border-radius: var(--radius-md);
+  background: linear-gradient(155deg, #252132, #0d1320 70%);
+  color: #d5deeb;
+  font: 0.875rem/1.35 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.week-meter--gold {
+  --week-earned: linear-gradient(90deg, #a9602c, #f8d679);
+  border-color: var(--glow-brass);
+  background: linear-gradient(155deg, #35291b, #101320 70%);
+  box-shadow: inset 0 0 1.25rem #b88d2726;
+}
+
+.week-meter-heading,
+.week-meter-breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.35rem 0.85rem;
+}
+
+.week-meter-title {
+  color: var(--week-gold);
+  font-size: 0.7rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.week-meter-score strong {
+  color: #fff3d4;
+  font-size: clamp(1.15rem, 4vw, 1.6rem);
+}
+
+.week-meter-goal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: center;
+  gap: 0.25rem 0.6rem;
+}
+
+.week-meter-goal-value,
+.week-meter-honor {
+  color: var(--week-gold);
+}
+
+.week-meter-pennant,
+.week-meter-marker::before {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.5rem;
+  background: var(--week-gold);
+  clip-path: polygon(0 0, 100% 0, 75% 50%, 100% 100%, 0 100%);
+}
+
+.week-meter-pennant {
+  margin-inline-end: 0.25rem;
+}
+
+.week-meter-honor {
+  padding: 0.16rem 0.45rem;
+  border: 1px solid #9a703d;
+  border-radius: var(--radius-sm);
+  background: #422e1e;
+  font-size: 0.8rem;
+}
+
+.week-meter-rail {
+  position: relative;
+  margin-block-start: 0.21rem;
+  border: 1px solid #796555;
+  border-radius: 0.2rem;
+  background: #141721;
+}
+
+.week-meter-track {
+  display: grid;
+  height: 0.65rem;
+  overflow: hidden;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 0 #ffffff35;
+}
+
+.week-meter-earned {
+  background: var(--week-earned);
+}
+
+.week-meter-available {
+  background: var(--week-available);
+}
+
+.week-meter-missed {
+  background: var(--week-missed);
+}
+
+.week-meter-marker {
+  position: absolute;
+  inset-block: -0.37rem -0.12rem;
+  left: var(--goal-position);
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--week-gold);
+  box-shadow: 0 0 0 1px #10121a;
+}
+
+.week-meter-marker::before {
+  content: "";
+  position: absolute;
+  left: 100%;
+  top: 0;
+}
+
+.week-meter-marker--reverse::before {
+  left: auto;
+  right: 100%;
+  transform: scaleX(-1);
+}
+
+.week-meter-breakdown {
+  justify-content: flex-start;
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.week-meter-breakdown > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.35rem;
+}
+
+.week-meter-breakdown dt span {
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-inline-end: 0.3rem;
+  border: 1px solid #b0aac179;
+  border-radius: 2px;
+}
+
+.week-meter-breakdown dd {
+  margin: 0;
+  color: #f4eddd;
+  font-weight: 650;
+}
+
+.week-meter-limit {
+  margin: 0;
+  padding-top: 0.45rem;
+  border-top: 1px solid #6b5260;
+  color: #ffccac;
+  font-size: 0.8rem;
+}

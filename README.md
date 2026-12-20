@@ -10,7 +10,11 @@ Parents manage quests, rewards, and settings in the editor UI.
 Set `TZ` to the household time zone (e.g. `Europe/Berlin`, default UTC).
 The first request on or after Monday activates the scheduled week.
 Use **Apply this week** for immediate changes.
+Drag a quest to **Flexible** or change its day to Flexible, then choose 1–7 completions per week.
+Each completion earns the listed EXP, at most once per day.
 The EXP budget sets the split, not the reward goal.
+The goal flag marks the target on the full weekly EXP bar.
+Still earnable counts only remaining dates, even when browsing another day.
 Past completions keep their earned EXP, even if a quest is removed.
 
 ## Develop

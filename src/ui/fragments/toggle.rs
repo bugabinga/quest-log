@@ -73,48 +73,58 @@ pub fn toggle(quest: &QuestDisplay) -> Markup {
             data-quest-id=(quest.id)
             style=(format!("view-transition-name: quest-{};", quest.id))
             data-view-transition="quest-morph" {
-            div class="quest-content" {
-                @if let Some(image_url) = &quest.image_url {
-                    img
-                        class="quest-image"
-                        src=(image_url)
-                        alt=(quest.title.as_str())
-                        loading="lazy";
-                }
-                h3 { (quest.title.as_str()) }
-                @if !quest.description.is_empty() {
-                    p { (quest.description.as_str()) }
-                }
-                span class="exp-value" { (quest.exp_value) " EXP" }
-            }
+            (entry(&quest.title, &quest.description, quest.image_url.as_deref(), quest.exp_value, &html! {}))
             div class="quest-actions" {
-                @if quest.is_past {
-                    div class=(if quest.completed_today { "completion-status quest-status--past completed" } else { "completion-status quest-status--past" }) {
-                        @if quest.completed_today {
-                            "✅ Quest Complete"
-                        } @else {
-                            "💀 Quest Failed"
-                        }
-                    }
-                } @else if quest.is_future {
-                    div class=(if quest.completed_today { "completion-status quest-status--future completed" } else { "completion-status quest-status--future" }) {
-                        @if quest.completed_today {
-                            "✅ Quest Complete"
-                        } @else {
-                            "🗺️ Adventure Awaits"
-                        }
+                @if quest.is_past || quest.is_future {
+                    span class="quest-verdict" {
+                        @if quest.completed_today { "Cleared" }
+                        @else if quest.is_past { "Missed" }
+                        @else { "Locked" }
                     }
                 } @else {
-                    button class=(if quest.completed_today { "toggle-btn completed" } else { "toggle-btn" })
-                         type="button"
-                         data-on:click__prevent=[Some(PreEscaped(&onclick))] {
-                        @if quest.completed_today {
-                            "✅ Quest Complete"
-                        } @else {
-                            "⚔️ Mark Complete"
-                        }
-                    }
+                    (action(&onclick, quest.completed_today, &quest.title))
                 }
+            }
+        }
+    }
+}
+
+pub(super) fn entry(
+    title: &str,
+    description: &str,
+    image: Option<&str>,
+    exp: i32,
+    progress: &Markup,
+) -> Markup {
+    html! {
+        div class="quest-art" aria-hidden="true" {
+            @if let Some(url) = image {
+                img class="quest-image" src=(url) alt="" loading="lazy";
+            } @else {
+                span class="quest-emblem" {}
+            }
+        }
+        h3 { (title) }
+        @if !description.is_empty() {
+            p class="quest-story" { (description) }
+        }
+        div class="quest-loot" {
+            span class="exp-value" { (exp) " EXP" }
+            (progress)
+        }
+    }
+}
+
+pub(super) fn action(onclick: &str, done: bool, title: &str) -> Markup {
+    html! {
+        button class=(if done { "toggle-btn completed" } else { "toggle-btn" })
+               type="button" aria-label=(format!("{}: {title}", if done { "Undo today" } else { "Complete" }))
+               data-on:click__prevent=[Some(PreEscaped(onclick))] {
+            span class="quest-sigil" aria-hidden="true" {}
+            @if done {
+                span { "Cleared!" small { "Undo today" } }
+            } @else {
+                span { "Complete" }
             }
         }
     }

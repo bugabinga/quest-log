@@ -65,17 +65,11 @@ async fn test_weekly_rewards_ui_should_include_celebration_when_all_claimed() {
         .await
         .expect("Failed to get rewards");
 
-    let week_exp = db
-        .calculate_weekly_exp(week_start, sunday)
-        .await
-        .unwrap_or(0);
-
     // Verify we have rewards
     assert!(!rewards.is_empty(), "Should have rewards in the database");
 
     // Get the rendered HTML - pass all_rewards_claimed as true to test celebration UI
-    let rewards_html =
-        quest_log::ui::fragments::weekly_rewards::weekly_rewards(week_exp, &rewards, true);
+    let rewards_html = quest_log::ui::fragments::weekly_rewards::weekly_rewards(&rewards, true);
     let html_string = rewards_html.into_string();
 
     // Verify the celebration UI elements are present when all rewards are claimed

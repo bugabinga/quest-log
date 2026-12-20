@@ -809,8 +809,21 @@
   position: relative;
 }
 
-.progress-bar.weekly {
-  margin-bottom: var(--space-md);
+.stats-panel .progress-bar {
+  margin: 0.6rem 0;
+}
+
+.stats-panel .stat-value {
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .stats-panel {
+    padding: 0.85rem;
+    margin-block: 1rem;
+    font: 1rem/1.4 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 .progress-fill {
@@ -1248,54 +1261,6 @@ h1 {
   text-shadow: var(--text-glow-primary);
 }
 
-.quests-list {
-  margin: var(--space-xl) 0;
-}
-
-.quest-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: var(--space-xl);
-  border: 2px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  margin: var(--space-lg) 0;
-  transition: all var(--duration-normal) var(--ease-out);
-  background: var(--color-bg-secondary);
-  position: relative;
-  overflow: visible;
-}
-
-.quest-item:hover {
-  transform: translateY(-2px);
-  box-shadow:
-    var(--shadow-md),
-    var(--shadow-glow-primary);
-  border-color: var(--color-accent-light);
-}
-
-.quest-image {
-  display: block;
-  float: left;
-  width: clamp(72px, 13cqi, 112px);
-  aspect-ratio: 1;
-  object-fit: contain;
-  border-radius: var(--radius-md);
-  margin: 0 var(--space-md) var(--space-sm) 0;
-}
-
-@container quest-item (max-width: 430px) {
-  .quest-image {
-    float: none;
-    margin-inline: auto;
-  }
-
-  .quest-content:has(.quest-image) {
-    padding-right: 0;
-    overflow-wrap: anywhere;
-  }
-}
-
 .editor-thumb {
   display: inline-block;
   width: 36px;
@@ -1313,173 +1278,6 @@ h1 {
   margin-top: var(--space-sm);
   border-radius: var(--radius-md);
   border: 1px solid var(--color-border);
-}
-
-.quest-item.completed {
-  background: linear-gradient(
-    135deg,
-    oklch(0.70 0.08 160),
-    oklch(0.65 0.12 160)
-  );
-  border-color: var(--color-success);
-  box-shadow:
-    var(--shadow-lg),
-    var(--shadow-glow-success);
-  animation: rune-pulse 3s ease-in-out infinite;
-}
-
-.quest-item.completed::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: linear-gradient(
-    45deg,
-    transparent,
-    oklch(1 0 0 / 0.05),
-    transparent
-  );
-  pointer-events: none;
-  border-radius: var(--radius-lg);
-}
-
-.quest-content {
-  flex: 1;
-  padding-right: var(--space-xl);
-  position: relative;
-  z-index: 1;
-}
-
-.quest-content h3 {
-  margin: 0 0 var(--space-sm) 0;
-  color: var(--color-text-primary);
-  font-size: 1.2em;
-  font-weight: 600;
-}
-
-.quest-content h3:hover {
-  text-shadow: var(--text-glow-primary);
-}
-
-.quest-content p {
-  margin: var(--space-xs) 0;
-  color: var(--color-text-secondary);
-  font-style: italic;
-  line-height: 1.5;
-}
-
-.exp-value {
-  font-weight: bold;
-  font-size: 1.1em;
-  background: linear-gradient(45deg, oklch(0.70 0.08 40), oklch(0.65 0.12 40));
-  padding: var(--space-xs) var(--space-md);
-  border-radius: 20px;
-  border: 2px solid var(--color-warning);
-  color: var(--color-neutral-900);
-  display: inline-block;
-  margin-top: var(--space-xs);
-  box-shadow:
-    var(--shadow-sm),
-    var(--shadow-glow-warning);
-  text-shadow: 0 0 4px oklch(0.65 0.15 40 / 0.3);
-  animation: rune-pulse 2.5s ease-in-out infinite;
-}
-
-.quest-actions {
-  margin-left: var(--space-xl);
-  position: relative;
-  z-index: 1;
-}
-
-.toggle-btn {
-  padding: var(--space-md) var(--space-xl);
-  border: none;
-  border-radius: 25px;
-  cursor: pointer;
-  font-size: 16px;
-  font-weight: bold;
-  transition: all var(--duration-normal) var(--ease-out);
-  min-width: 140px;
-  min-height: 48px;
-  position: relative;
-  overflow: hidden;
-  transform-origin: center;
-  font-family: inherit;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.toggle-btn::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 0;
-  height: 0;
-  background: oklch(1 0 0 / 0.2);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  transition: width var(--duration-normal), height var(--duration-normal);
-}
-
-.toggle-btn:active::before {
-  width: 300px;
-  height: 300px;
-}
-
-.toggle-btn:hover {
-  transform: scale(1.05) translateY(-2px);
-}
-
-.toggle-btn:active {
-  transform: scale(0.98);
-  transition-duration: 50ms;
-}
-
-.toggle-btn:active::before {
-  width: 300px;
-  height: 300px;
-  transition-duration: 50ms;
-}
-
-.toggle-btn:not(.completed) {
-  background: linear-gradient(
-    45deg,
-    var(--color-primary),
-    var(--color-primary-dark)
-  );
-  color: var(--color-neutral-50);
-  box-shadow:
-    var(--shadow-md),
-    var(--shadow-glow-primary);
-}
-
-.toggle-btn:not(.completed):hover {
-  background: linear-gradient(
-    45deg,
-    var(--color-primary-dark),
-    var(--color-primary)
-  );
-  box-shadow:
-    var(--shadow-lg),
-    0 0 18px oklch(var(--glow-color-primary) / 0.45);
-  animation: flicker 2s ease-in-out infinite;
-}
-
-.toggle-btn.completed {
-  background: linear-gradient(
-    45deg,
-    var(--color-success),
-    var(--color-success-dark)
-  );
-  color: var(--color-neutral-50);
-  cursor: default;
-  box-shadow:
-    var(--shadow-md),
-    var(--shadow-glow-success);
-  animation: gear-tick 0.4s ease-out;
 }
 
 @keyframes completed-glow {
@@ -1610,10 +1408,6 @@ h1 {
   }
 }
 
-.quest-item.just-completed {
-  animation: glow-burst 0.5s ease-out, gear-tick 0.4s ease-out;
-}
-
 .no-quests {
   text-align: center;
   color: var(--color-text-secondary);
@@ -1700,26 +1494,6 @@ h1 {
     opacity: 1;
     transform: translateX(0);
   }
-}
-
-.quest-item {
-  animation: fade-in-up var(--duration-normal) var(--ease-out);
-}
-
-.quest-item:nth-child(1) {
-  animation-delay: 0.1s;
-}
-.quest-item:nth-child(2) {
-  animation-delay: 0.2s;
-}
-.quest-item:nth-child(3) {
-  animation-delay: 0.3s;
-}
-.quest-item:nth-child(4) {
-  animation-delay: 0.4s;
-}
-.quest-item:nth-child(5) {
-  animation-delay: 0.5s;
 }
 
 .video-modal {
@@ -1896,23 +1670,6 @@ h1 {
       oklch(var(--glow-color-primary) / var(--glow-intensity));
   }
 
-  .quest-item {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 15px;
-  }
-
-  .quest-actions {
-    margin-left: 0;
-    align-self: stretch;
-  }
-
-  .toggle-btn {
-    width: 100%;
-    min-height: 52px;
-    font-size: 16px;
-  }
-
   .total-exp {
     font-size: 1.2em;
     padding: var(--space-md);
@@ -1920,65 +1677,6 @@ h1 {
 }
 
 /* ===== MOBILE ENHANCEMENTS ===== */
-
-/* Container queries for component-based responsive design */
-.quest-item {
-  container-type: inline-size;
-  container-name: quest-item;
-}
-
-@container quest-item (min-width: 400px) {
-  .quest-item {
-    flex-direction: row;
-    gap: var(--space-lg);
-  }
-
-  .quest-content {
-    padding-right: var(--space-xl);
-  }
-
-  .quest-actions {
-    margin-left: auto;
-  }
-}
-
-/* Thumb-friendly layout - touch targets 48px+ */
-.toggle-btn {
-  min-height: 48px;
-  min-width: 120px;
-  --glow-intensity: 0.6;
-}
-
-.toggle-btn:hover {
-  --glow-intensity: 0.8;
-}
-
-/* Swipe gesture indicator */
-.quest-item::after {
-  content: "→";
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 18px;
-  opacity: 0.2;
-  pointer-events: none;
-  transition: opacity var(--duration-normal);
-}
-
-.quest-item:hover::after {
-  opacity: 0.5;
-}
-
-.quest-item.completed::after {
-  content: "←";
-}
-
-@media (min-width: 400px) {
-  .quest-item::after {
-    display: none;
-  }
-}
 
 /* Footer fixed to thumb zone on mobile */
 @media (pointer: coarse) {
@@ -2010,34 +1708,10 @@ h1 {
   }
 }
 
-/* High-DPI / Retina display optimization */
-@media (min-resolution: 2dppx), (min-resolution: 192dpi) {
-  .quest-item,
-  .toggle-btn {
-    image-rendering: pixelated;
-  }
-
-  .quest-item {
-    border-width: 2px;
-  }
-}
-
 /* HDR / High dynamic range displays */
 @media (dynamic-range: high) {
   :root {
     --glow-intensity: 0.4;
-  }
-
-  .toggle-btn:not(.completed) {
-    box-shadow:
-      var(--shadow-md),
-      0 0 15px oklch(var(--glow-color-primary) / 0.35);
-  }
-
-  .quest-item.completed {
-    box-shadow:
-      var(--shadow-lg),
-      0 0 18px oklch(var(--glow-color-success) / 0.4);
   }
 }
 
@@ -2106,16 +1780,6 @@ h1 {
     font-size: 11px;
   }
 
-  .quests-list {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: var(--space-md);
-  }
-
-  .quest-item {
-    padding: var(--space-md);
-  }
-
   h1 {
     font-size: 1.5em;
     margin-bottom: var(--space-md);
@@ -2178,15 +1842,6 @@ h1 {
   .day-date {
     font-size: 0.85em;
   }
-
-  .quest-item {
-    padding: var(--space-md);
-  }
-
-  .toggle-btn {
-    font-size: 14px;
-    padding: var(--space-sm) var(--space-md);
-  }
 }
 
 /* Foldable devices support */
@@ -2209,26 +1864,10 @@ h1 {
   }
 }
 
-/* Dark mode specific mobile optimizations */
-@media (prefers-color-scheme: dark) and (pointer: coarse) {
-  .toggle-btn:not(.completed) {
-    background: linear-gradient(
-      45deg,
-      var(--color-primary-dark),
-      var(--color-primary)
-    );
-  }
-}
-
 /* Small mobile devices */
 @media (max-width: 380px) {
   h1 {
     font-size: 1.5em;
-  }
-
-  .toggle-btn {
-    font-size: 14px;
-    padding: var(--space-sm) var(--space-md);
   }
 
   .footer-link {
@@ -2283,10 +1922,6 @@ h1 {
       0 0 25px oklch(0.7 0.1 70 / 0.4);
   }
 
-  .toggle-btn:hover {
-    transform: scale(1.05) translateY(-2px);
-  }
-
   .video-close:hover {
     transform: scale(1.1);
     color: var(--color-primary-light);
@@ -2337,10 +1972,6 @@ h1 {
       inset 0 -2px 4px oklch(0 0 0 / 0.3);
   }
 
-  .toggle-btn:active {
-    transform: scale(0.98);
-  }
-
   .video-close:active {
     transform: scale(0.95);
     color: var(--color-primary-light);
@@ -2365,8 +1996,6 @@ h1 {
 /* ===== WIDE SCREEN LAYOUT IMPROVEMENTS ===== */
 
 /* Better text measure for readability */
-.quest-content h3,
-.quest-content p,
 .stats-panel .stat-label,
 .stats-panel .stat-value {
   max-width: 70ch;
@@ -2480,13 +2109,6 @@ h1 {
   text-transform: uppercase;
   letter-spacing: 1px;
   color: var(--color-text-primary);
-}
-
-.rewards-exp {
-  font-size: 0.75rem;
-  color: var(--color-accent);
-  text-shadow: oklch(var(--glow-color-accent) / 0.5) 0 0 8px;
-  font-weight: bold;
 }
 
 .rewards-list {

@@ -237,7 +237,7 @@ fn today_button_not_today() {
 #[test]
 fn weekly_rewards_empty() {
     let rewards: &[WeeklyRewardDisplay] = &[];
-    let html = weekly_rewards(0, rewards, false).into_string();
+    let html = weekly_rewards(rewards, false).into_string();
     insta::assert_snapshot!(html);
 }
 
@@ -272,7 +272,7 @@ fn weekly_rewards_with_mixed_states() {
             can_claim_today: false,
         },
     ];
-    let html = weekly_rewards(300, &fixture, false).into_string();
+    let html = weekly_rewards(&fixture, false).into_string();
     insta::assert_snapshot!(html);
 }
 
@@ -298,7 +298,7 @@ fn weekly_rewards_all_claimed() {
             can_claim_today: false,
         },
     ];
-    let html = weekly_rewards(450, &fixture, true).into_string();
+    let html = weekly_rewards(&fixture, true).into_string();
     insta::assert_snapshot!(html);
 }
 

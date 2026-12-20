@@ -182,6 +182,33 @@
   background: linear-gradient(#252027, #171821 4rem);
 }
 
+#weekly-planner .planner-flex {
+  grid-column: 1 / -1;
+  border-color: var(--planner-brass);
+}
+#weekly-planner .planner-flex .planner-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+#weekly-planner .planner-flex .planner-quest-title {
+  flex: 1 1 8rem;
+  margin: 0;
+}
+#weekly-planner .planner-flex .planner-row-tools,
+#weekly-planner .planner-exp-unit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: start;
+  gap: 0.35rem;
+}
+#weekly-planner .planner-exp-unit {
+  white-space: nowrap;
+}
+
 #weekly-planner .planner-day-head {
   display: flex;
   flex-wrap: wrap;
@@ -270,7 +297,7 @@
 #weekly-planner .planner-dialog::backdrop {
   background: #08090bd9;
 }
-#weekly-planner :is(.planner-dialog-form, .planner-dialog-form label) {
+#weekly-planner :is(.planner-dialog-form, .planner-dialog-form label:not([hidden])) {
   display: grid;
   gap: 0.35rem;
 }
@@ -311,7 +338,7 @@
   #weekly-planner .planner-board {
     grid-template-columns: repeat(7, minmax(0, 1fr));
   }
-  #weekly-planner .planner-day-head {
+  #weekly-planner .planner-day:not(.planner-flex) .planner-day-head {
     flex-direction: column;
   }
 }

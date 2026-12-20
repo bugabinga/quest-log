@@ -5,7 +5,7 @@ use axum::http::HeaderMap;
 use axum::response::Html;
 use axum::response::IntoResponse;
 use axum::response::sse::{Event, Sse};
-use chrono::{Datelike, Weekday};
+use chrono::{Datelike, NaiveDate, Weekday};
 use datastar::axum::ReadSignals;
 use datastar::patch_elements::PatchElements;
 use datastar::patch_signals::PatchSignals;
@@ -18,6 +18,7 @@ use crate::handlers::AppError;
 use crate::state::AppState;
 use crate::time;
 use crate::ui;
+use crate::ui::fragments::flex::{weekly_quest_rows, weekly_quests};
 use crate::ui::fragments::toggle::QuestDisplay;
 use tracing::instrument;
 
@@ -75,6 +76,8 @@ pub struct ToggleQuestRequest {
     pub client_id: Option<String>,
     /// The quest to toggle
     pub quest_id: QuestId,
+    /// Date the client intended to modify, if supplied.
+    pub quest_date: Option<NaiveDate>,
 }
 
 /// Get quests for the current day
@@ -231,8 +234,12 @@ pub async fn quests_handler(
     };
 
     let weekly_stats = db
-        .get_week_stats(selected_date, week_start, week_end)
+        .get_week_stats_on(selected_date, today, week_start, week_end)
         .await?;
+    let flexible = db
+        .get_flexible_quests(selected_date, week_start, week_end)
+        .await?;
+    let weekly_quests = weekly_quests(&flexible, selected_date, is_today);
 
     let html = ui::quests::quests_page(
         &quests_display,
@@ -249,6 +256,7 @@ pub async fn quests_handler(
         selected_weekday,
         current_day,
         &weekly_stats,
+        &weekly_quests,
     );
 
     Ok(Html(html.into_string()).into_response())
@@ -272,6 +280,11 @@ pub async fn toggle_quest(
     let quest_id = request.quest_id.as_i64();
 
     tracing::debug!(quest_id, "✨ Toggle quest request received");
+    if request.quest_date.is_some_and(|date| date != today) {
+        return Err(AppError::ValidationError(
+            "The day changed. Return to Today before updating this quest.".to_string(),
+        ));
+    }
 
     let quest = db.get_quest_by_id(quest_id).await.map_err(|e| {
         tracing::error!(error = %e, quest_id, "💥 Database error looking up quest");
@@ -283,9 +296,13 @@ pub async fn toggle_quest(
         return Err(AppError::NotFound);
     };
 
+    let is_flexible = quest.weekly_target.is_some();
+    if is_flexible && !quest.is_active {
+        return Err(AppError::NotFound);
+    }
     let quest_day = quest.day_of_week.cast_unsigned();
     let today_day = today.weekday().num_days_from_sunday();
-    if quest_day != today_day {
+    if !is_flexible && quest_day != today_day {
         tracing::warn!(
             quest_id,
             quest_day,
@@ -305,32 +322,29 @@ pub async fn toggle_quest(
             AppError::Database(e)
         })?;
 
-    let completed_today = db
-        .is_quest_completed_today(quest_id, today)
-        .await
-        .unwrap_or_else(|e| {
-            tracing::warn!(error = %e, quest_id, "⚠️  Failed to check completion status, defaulting to false");
-            false
-        });
-
-    let quest_display = QuestDisplay::from_quest(quest, completed_today, today, today);
-
     let (week_start, week_end) = time::get_week_bounds(today);
     let quest_stats = db
-        .get_week_stats(today, week_start, week_end)
+        .get_week_stats_on(today, today, week_start, week_end)
         .await
         .map_err(|e| {
             tracing::error!(error = %e, "💥 Database error loading quest stats");
             AppError::Database(e)
         })?;
 
-    let quest_html = ui::fragments::toggle::toggle(&quest_display).into_string();
+    let mut quest_html = if is_flexible {
+        let flexible = db.get_flexible_quests(today, week_start, week_end).await?;
+        weekly_quest_rows(&flexible, today, true).into_string()
+    } else {
+        let completed_today = db.is_quest_completed_today(quest_id, today).await?;
+        let quest_display = QuestDisplay::from_quest(quest, completed_today, today, today);
+        ui::fragments::toggle::toggle(&quest_display).into_string()
+    };
+    quest_html.push_str(&ui::week_meter::week_meter(&quest_stats).into_string());
 
     let signals_json = serde_json::json!({
         "expToday": quest_stats.exp_today,
         "expTodayMax": quest_stats.exp_today_max,
         "weekExp": quest_stats.week_exp,
-        "weekExpMax": quest_stats.week_exp_max,
         "questsCompleted": quest_stats.quests_completed,
         "questsTotal": quest_stats.quests_total
     });

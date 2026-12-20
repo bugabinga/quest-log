@@ -1,13 +1,9 @@
 use crate::models::{ClaimState, WeeklyRewardDisplay};
 use maud::{PreEscaped, html};
 
-/// Renders the weekly rewards display with exp and claimable rewards.
+/// Renders the weekly rewards and progress toward each reward.
 #[must_use]
-pub fn weekly_rewards(
-    week_exp: i32,
-    rewards: &[WeeklyRewardDisplay],
-    all_rewards_claimed: bool,
-) -> maud::Markup {
+pub fn weekly_rewards(rewards: &[WeeklyRewardDisplay], all_rewards_claimed: bool) -> maud::Markup {
     html! {
         details class="weekly-rewards" id="weekly-rewards" data-attr:open="$weeklyRewardsOpen ? 'true' : ''" {
             summary class="rewards-summary" data-on:click__prevent="$weeklyRewardsOpen = !$weeklyRewardsOpen" {
@@ -19,7 +15,6 @@ pub fn weekly_rewards(
                     }
                 }
                 span class="rewards-title" { "Weekly Rewards" }
-                span class="rewards-exp" { (week_exp) " EXP" }
                 @if all_rewards_claimed {
                     span class="weekly-champion-badge" { "🏅 Weekly Champion" }
                 }

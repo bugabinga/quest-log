@@ -62,7 +62,8 @@ mod tests {
         db.toggle_quest_completion(original, monday).await.unwrap();
         plan["quests"] = json!([
             {"id":null,"sourceId":original,"title":"Copy","day":2,"exp":11,"weight":3,"pinned":true},
-            {"id":null,"sourceId":null,"title":"New","day":2,"exp":6,"weight":1,"pinned":false}
+            {"id":null,"sourceId":null,"title":"New","day":2,"exp":6,"weight":1,"pinned":false,
+             "details":{"description":"Build something", "image":{"name":"art.webp","mime":"image/webp","contents":"AQID"}}}
         ]);
         plan["budget"] = json!(17);
         let queued = call(&app, "PUT", url, &plan, 200).await;
@@ -76,11 +77,17 @@ mod tests {
         )
         .await;
         assert!(conflict["error"].as_str().unwrap().contains("scheduled"));
-        assert_eq!(queued["quests"], plan["quests"]);
+        let mut normalized = plan["quests"].clone();
+        for card in normalized.as_array_mut().unwrap() {
+            card["weeklyTarget"] = Value::Null;
+        }
+        assert_eq!(queued["quests"], normalized);
         let live = call(&app, "GET", "/editor/plan?current=true", &Value::Null, 200).await;
         assert_eq!(live["quests"][0]["title"], "Read");
         call(&app, "DELETE", url, &plan, 409).await;
-        sqlx::query("UPDATE week_plan SET starts = '2000-01-03'")
+        // An older scheduled plan has no weeklyTarget keys at all.
+        sqlx::query("UPDATE week_plan SET starts = '2000-01-03', pending = ?")
+            .bind(json!({"budget": 17, "quests": plan["quests"]}).to_string())
             .execute(db.pool())
             .await
             .unwrap();
@@ -94,6 +101,9 @@ mod tests {
         assert_eq!(active[0].description.as_deref(), Some("A page"));
         assert_eq!(active[0].image_data.as_deref(), Some(&[0xAB, 0xCD][..]));
         assert_eq!(active[1].title, "New");
+        assert_eq!(active[1].description.as_deref(), Some("Build something"));
+        assert_eq!(active[1].image_data.as_deref(), Some(&[1, 2, 3][..]));
+        assert_eq!(active[1].image_content_type.as_deref(), Some("image/webp"));
         assert!(db.get_quest_by_id(original).await.unwrap().is_none());
         assert_eq!(db.calculate_weekly_exp(monday, monday).await.unwrap(), 5);
         let activated = call(&app, "GET", url, &Value::Null, 200).await;
@@ -102,6 +112,64 @@ mod tests {
         assert_eq!(activated["quests"][0]["weight"], 3);
         assert_eq!(activated["budget"], 17);
         call(&app, "PUT", url, &queued, 409).await;
+    }
+
+    #[tokio::test]
+    async fn flexible_recurrence_counts_toward_budget_and_applies_on_schedule() {
+        let (app, db) = setup().await;
+        let url = "/editor/plan";
+        sqlx::query("INSERT INTO quests(title, day_of_week, weekly_target, exp_value) VALUES ('Walk', 1, 2, 7)")
+            .execute(db.pool()).await.unwrap();
+        let live = call(&app, "GET", url, &Value::Null, 200).await;
+        assert_eq!(live["budget"], 19);
+        assert_eq!(live["quests"][0]["weeklyTarget"], Value::Null);
+        assert_eq!(live["quests"][1]["weeklyTarget"], 2);
+
+        let mut draft = live.clone();
+        for invalid in [0, 8] {
+            draft["quests"][0]["weeklyTarget"] = json!(invalid);
+            let res = call(&app, "PUT", url, &draft, 400).await;
+            assert!(res["error"].as_str().unwrap().contains("weekly target"));
+        }
+        draft["quests"][0]["weeklyTarget"] = json!(7);
+        draft["quests"][0]["day"] = json!(7);
+        call(&app, "PUT", url, &draft, 400).await;
+        assert_eq!(call(&app, "GET", url, &Value::Null, 200).await, live);
+
+        draft["quests"][0]["day"] = json!(1);
+        draft["quests"][1]["weeklyTarget"] = Value::Null;
+        draft["quests"][1]["day"] = json!(4);
+        draft["quests"].as_array_mut().unwrap().push(json!({
+            "title": "Bake", "day": 0, "weeklyTarget": 1, "exp": 2, "weight": 2, "pinned": true
+        }));
+        draft["budget"] = json!(44);
+        let pending = call(&app, "PUT", url, &draft, 200).await;
+        assert_eq!(pending["pending"], true);
+        assert_eq!(pending["quests"][2]["weeklyTarget"], 1);
+        let current = call(&app, "GET", "/editor/plan?current=true", &Value::Null, 200).await;
+        assert_eq!(current["quests"], live["quests"]);
+        assert_eq!(current["budget"], 19);
+
+        sqlx::query("UPDATE week_plan SET starts = '2000-01-03'")
+            .execute(db.pool())
+            .await
+            .unwrap();
+        let active = call(&app, "GET", url, &Value::Null, 200).await;
+        assert_eq!(active["pending"], false);
+        assert_eq!(active["budget"], 44);
+        let fixed = &active["quests"][0];
+        assert_eq!(fixed["id"], live["quests"][1]["id"]);
+        assert_eq!(fixed["weeklyTarget"], Value::Null);
+        assert_eq!(fixed["day"], 4);
+        let flex = &active["quests"][1];
+        assert_eq!(flex["id"], live["quests"][0]["id"]);
+        assert_eq!(flex["weeklyTarget"], 7);
+        assert_eq!(flex["exp"], 5);
+        let new_flex = &active["quests"][2];
+        assert_eq!(new_flex["title"], "Bake");
+        assert_eq!(new_flex["weeklyTarget"], 1);
+        assert_eq!(new_flex["exp"], 2);
+        assert_eq!(new_flex["pinned"], true);
     }
 
     #[tokio::test]

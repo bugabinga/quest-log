@@ -1,6 +1,6 @@
 ---
 source: tests/ui_snapshots.rs
-assertion_line: 68
+assertion_line: 82
 expression: html
 ---
-<div class="quest-item completed" id="quest-2" data-quest-id="2" style="view-transition-name: quest-2;" data-view-transition="quest-morph"><div class="quest-content"><h3>Complete the Tutorial</h3><p>Learn the basics of quest management</p><span class="exp-value">50 EXP</span></div><div class="quest-actions"><button class="toggle-btn completed" type="button" data-on:click__prevent="@post('/quests/toggle', { payload: { quest_id: 2, client_id: $client_id } })">✅ Quest Complete</button></div></div>
+<div class="quest-item completed" id="quest-2" data-quest-id="2" style="view-transition-name: quest-2;" data-view-transition="quest-morph"><div class="quest-art" aria-hidden="true"><span class="quest-emblem"></span></div><h3>Complete the Tutorial</h3><p class="quest-story">Learn the basics of quest management</p><div class="quest-loot"><span class="exp-value">50 EXP</span></div><div class="quest-actions"><button class="toggle-btn completed" type="button" aria-label="Undo today: Complete the Tutorial" data-on:click__prevent="@post('/quests/toggle', { payload: { quest_id: 2, client_id: $client_id } })"><span class="quest-sigil" aria-hidden="true"></span><span>Cleared!<small>Undo today</small></span></button></div></div>

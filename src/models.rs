@@ -7,8 +7,11 @@ use sqlx::FromRow;
 pub struct Quest {
     /// Timestamp when the quest was created.
     pub created_at: DateTime<Utc>,
-    /// Day of the week (0=Sunday, 6=Saturday).
+    /// Fixed weekday (0=Sunday, 6=Saturday), ignored for flexible quests.
     pub day_of_week: i32,
+    /// Flexible completions per week, at most one per day.
+    #[sqlx(default)]
+    pub weekly_target: Option<i32>,
     /// Optional description providing quest details.
     pub description: Option<String>,
     /// Experience points awarded for completing the quest.
@@ -142,7 +145,7 @@ pub const MAX_FILE_SIZE: usize = 7_000_000;
 /// File upload from Datastar.
 /// Format: [{ name: string, contents: string, mime: string }]
 /// where contents is raw base64.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct FileUpload {
     /// Original filename.
     pub name: String,
@@ -292,8 +295,10 @@ pub struct HighscoreStats {
 }
 
 /// Statistics about player quest progress.
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Default, Clone, Copy, Serialize)]
 pub struct QuestStats {
+    /// Daily completions no longer represented by an active card.
+    pub archived: i32,
     /// Experience earned today.
     pub exp_today: i32,
     /// Maximum experience available today.
@@ -304,8 +309,12 @@ pub struct QuestStats {
     pub quests_total: i32,
     /// Experience earned this week.
     pub week_exp: i32,
-    /// Maximum experience available this week.
+    /// Weekly reward goal, not the available EXP.
     pub week_exp_max: i32,
+    /// Earned, available and missed EXP combined.
+    pub week_capacity: i32,
+    /// Still earnable from today through Sunday, excluding earned EXP.
+    pub week_available: i32,
 }
 
 /// Weekly champion - player with highest experience in a given week.

@@ -4,6 +4,7 @@
 pub mod confetti;
 /// Day header showing the selected day's name and date.
 pub mod day_header;
+pub(crate) mod flex;
 /// Navigation buttons for moving between days.
 pub mod nav_buttons;
 /// List of quests for the selected day.

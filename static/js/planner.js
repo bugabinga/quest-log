@@ -1,5 +1,52 @@
-const root = document.getElementById("weekly-planner");
+const completions = (q) => q.weeklyTarget ?? 1;
+const root = globalThis.document?.getElementById("weekly-planner");
 if (root) mount(root);
+
+export function splitExp(quests, free) {
+  const costs = [...new Set(quests.map(completions))];
+  const step = Math.min(...costs);
+  // Minimum reachable sum for each residue. Adding the smallest cost preserves the residue.
+  const minimum = Array(step).fill(Infinity);
+  minimum[0] = 0;
+  for (let pass = 1; pass < step; pass++) {
+    for (let residue = 0; residue < step; residue++) {
+      for (const cost of costs) {
+        const next = (residue + cost) % step;
+        minimum[next] = Math.min(minimum[next], minimum[residue] + cost);
+      }
+    }
+  }
+  const reachable = (exp) => exp >= 0 && exp >= minimum[exp % step];
+  if (!reachable(free)) return null;
+
+  const weights = quests.reduce((sum, q) => sum + q.weight * completions(q), 0);
+  let left = free;
+  const shares = quests.map((q) => {
+    const cost = completions(q);
+    const points = free * q.weight;
+    const exp = Math.floor(points / weights);
+    left -= exp * cost;
+    return { q, cost, exp, remainder: points % weights };
+  });
+  shares.sort((a, b) => b.remainder - a.remainder); // Stable ties follow plan order.
+  // Back off rounded-down shares only if their leftover cannot be spent.
+  while (!reachable(left)) {
+    for (let i = shares.length - 1; i >= 0 && !reachable(left); i--) {
+      const share = shares[i];
+      if (share.exp === 0) continue;
+      share.exp--;
+      left += share.cost;
+    }
+  }
+  while (left > 0) {
+    for (const share of shares) {
+      if (!reachable(left - share.cost)) continue;
+      share.exp++;
+      left -= share.cost;
+    }
+  }
+  return shares;
+}
 
 function mount(root) {
   const endpoint = "/editor/plan";
@@ -15,6 +62,10 @@ function mount(root) {
       "Sunday",
     ][i],
   }));
+  const flexible = { id: "flex", name: "Flexible" };
+  const lanes = [...days, flexible];
+  const laneOf = (q) => q.weeklyTarget == null ? q.day : flexible.id;
+  const weeklyExp = (q) => Number(q.exp) * completions(q);
   const limit = 1_000_000;
   const capacity = 500;
   const number = new Intl.NumberFormat();
@@ -212,14 +263,17 @@ function mount(root) {
     ledger.hidden = gap.hidden = !plan;
     if (!plan) return;
 
-    const sums = Array(7).fill(0);
-    const invalidDays = new Set();
+    const sums = Object.fromEntries(lanes.map(({ id }) => [id, 0]));
+    const invalidLanes = new Set();
     for (const q of plan.quests) {
-      if (validNumber(q.exp)) sums[q.day] += Number(q.exp);
-      else invalidDays.add(q.day);
+      if (validNumber(q.exp)) sums[laneOf(q)] += weeklyExp(q);
+      else invalidLanes.add(String(laneOf(q)));
     }
-    const allocated = sums.reduce((total, exp) => total + exp, 0);
-    const invalidExp = invalidDays.size > 0;
+    const allocated = Object.values(sums).reduce(
+      (total, exp) => total + exp,
+      0,
+    );
+    const invalidExp = invalidLanes.size > 0;
     const left = Number(plan.budget) - allocated;
     budget.setAttribute("aria-invalid", String(!validNumber(plan.budget)));
     meter.replaceChildren(
@@ -234,9 +288,9 @@ function mount(root) {
       stat("Weekly goal", number.format(plan.goal)),
     );
     for (const section of board.children) {
-      const day = Number(section.dataset.day);
+      const lane = section.dataset.day;
       section.firstElementChild.lastElementChild.textContent = `${
-        invalidDays.has(day) ? "–" : number.format(sums[day])
+        invalidLanes.has(lane) ? "–" : number.format(sums[lane])
       } EXP`;
     }
     const short = plan.goal - allocated;
@@ -271,21 +325,21 @@ function mount(root) {
       budget.value = plan.budget;
       budget.readOnly = Boolean(live);
       split.hidden = Boolean(live);
-      board.replaceChildren(...days.map(daySection));
+      board.replaceChildren(...lanes.map(laneSection));
     }
     update();
   }
 
-  function daySection({ id, name }) {
+  function laneSection({ id, name }) {
     const rows = el(
       "ol",
       { class: "planner-rows" },
-      ...(live ?? draft).quests.filter((q) => q.day === id).map(row),
+      ...laneQuests(id).map(row),
     );
     const section = el(
       "section",
       {
-        class: "planner-day",
+        class: id === flexible.id ? "planner-day planner-flex" : "planner-day",
         "data-day": id,
         "aria-labelledby": `planner-day-${id}`,
       },
@@ -304,7 +358,9 @@ function mount(root) {
         autocomplete: "off",
         enterkeyhint: "done",
         placeholder: "+ Quest",
-        "aria-label": `New quest on ${name}`,
+        "aria-label": id === flexible.id
+          ? "New flexible quest"
+          : `New quest on ${name}`,
       });
       add.value = quickText.get(id) ?? "";
       add.addEventListener("input", () => {
@@ -359,7 +415,8 @@ function mount(root) {
           ? draft.quests[Number(target.dataset.quest)]
           : null;
         if (
-          anchor !== q && (anchor || q.day !== id || dayQuests(id).at(-1) !== q)
+          anchor !== q &&
+          (anchor || laneOf(q) !== id || laneQuests(id).at(-1) !== q)
         ) {
           place(q, id, anchor, !anchor || after(event, target));
           showChange(q, `${q.title} moved to ${name}.`);
@@ -371,8 +428,8 @@ function mount(root) {
     return section;
   }
 
-  function dayQuests(day) {
-    return draft.quests.filter((q) => q.day === day);
+  function laneQuests(lane) {
+    return (live ?? draft).quests.filter((q) => laneOf(q) === lane);
   }
 
   function after(event, node) {
@@ -397,22 +454,35 @@ function mount(root) {
         text: "◆",
       })
       : "";
+    const flex = q.weeklyTarget != null;
+    const frequency = flex
+      ? el("span", {
+        class: "planner-frequency",
+        text: `${q.weeklyTarget}×/week`,
+      })
+      : "";
+    const unit = flex ? "EXP each" : "EXP";
     if (live) {
       card.append(
         el(
           "div",
           { class: "planner-row-tools" },
-          el("span", { text: `${number.format(q.exp)} EXP` }),
+          frequency,
+          el("span", { text: `${number.format(q.exp)} ${unit}` }),
           lock,
         ),
       );
       return card;
     }
     card.dataset.quest = draft.quests.indexOf(q);
-    const exp = numeric(`EXP for ${q.title}`, q.exp, {
-      class: "planner-exp",
-      "aria-invalid": String(!validNumber(q.exp)),
-    });
+    const exp = numeric(
+      `${flex ? "EXP per completion" : "EXP"} for ${q.title}`,
+      q.exp,
+      {
+        class: "planner-exp",
+        "aria-invalid": String(!validNumber(q.exp)),
+      },
+    );
     exp.addEventListener("input", () => {
       previousSplit = null;
       q.exp = exp.value;
@@ -438,11 +508,20 @@ function mount(root) {
       dragged = null;
       clearDropMarks();
     });
-    card.append(el("div", { class: "planner-row-tools" }, exp, lock, edit));
+    card.append(
+      el(
+        "div",
+        { class: "planner-row-tools" },
+        frequency,
+        flex ? el("label", { class: "planner-exp-unit" }, exp, unit) : exp,
+        lock,
+        edit,
+      ),
+    );
     return card;
   }
 
-  function addQuests(day, text) {
+  function addQuests(lane, text) {
     const titles = text.split(/\r\n|\n|\r/).map((line) => line.trim()).filter(
       Boolean,
     );
@@ -462,26 +541,33 @@ function mount(root) {
         id: null,
         sourceId: null,
         title,
-        day,
+        day: 0,
+        weeklyTarget: null,
         exp: "0",
         weight: 1,
         pinned: false,
-      }, day);
+      }, lane);
     }
-    quickText.delete(day);
+    quickText.delete(lane);
     render();
-    board.querySelector(`[data-day="${day}"] .planner-add`).focus();
+    board.querySelector(`[data-day="${lane}"] .planner-add`).focus();
     feedback.textContent = titles.length === 1
       ? "Quest added to draft."
       : `${titles.length} quests added to draft.`;
   }
 
-  function place(q, day, anchor = null, after = true) {
+  function place(q, lane, anchor = null, after = true) {
     const list = draft.quests;
     const old = list.indexOf(q);
     if (old >= 0) list.splice(old, 1);
-    anchor ??= dayQuests(day).at(-1);
-    q.day = day;
+    anchor ??= laneQuests(lane).at(-1);
+    if (lane === flexible.id) {
+      q.weeklyTarget ??= 1;
+    } else {
+      if (old >= 0 && q.weeklyTarget != null) previousSplit = null;
+      q.weeklyTarget = null;
+      q.day = lane;
+    }
     list.splice(
       anchor ? list.indexOf(anchor) + Number(after) : list.length,
       0,
@@ -493,7 +579,7 @@ function mount(root) {
     render();
     const index = draft.quests.indexOf(q);
     (board.querySelector(`[data-quest="${index}"] .planner-edit`) ??
-      board.querySelector(`[data-day="${q.day}"] .planner-add`)).focus();
+      board.querySelector(`[data-day="${laneOf(q)}"] .planner-add`)).focus();
     feedback.textContent = message;
   }
 
@@ -508,7 +594,13 @@ function mount(root) {
       autocomplete: "off",
     });
     name.value = q.title;
-    const day = select("Move to", days.map((d) => [d.id, d.name]), q.day);
+    const lane = select("Move to", lanes.map((d) => [d.id, d.name]), laneOf(q));
+    const target = select(
+      "Completions per week",
+      Array.from({ length: 7 }, (_, i) => [i + 1, i + 1]),
+      completions(q),
+    );
+    target.input.id = "planner-weekly-target";
     const position = select("Position", [], 0);
     const weight = select("Split weight", [
       [1, "1 · Light"],
@@ -521,6 +613,7 @@ function mount(root) {
       const input = el("input", { type: "checkbox", value: d.id });
       return { input, label: el("label", {}, input, d.name.slice(0, 3)) };
     });
+    const copyLegend = el("legend");
     const error = el("p", { class: "planner-alert", role: "alert" });
     const apply = el("button", {
       type: "submit",
@@ -535,15 +628,16 @@ function mount(root) {
       el(
         "div",
         { class: "planner-dialog-fields" },
-        day.label,
+        lane.label,
         position.label,
         weight.label,
       ),
+      target.label,
       el("label", { class: "planner-check" }, pinned, "Lock EXP during split"),
       el(
         "fieldset",
         { class: "planner-copy" },
-        el("legend", { text: "Duplicate to" }),
+        copyLegend,
         ...copies.map((c) => c.label),
       ),
       error,
@@ -551,6 +645,7 @@ function mount(root) {
         "div",
         { class: "planner-dialog-actions" },
         button("Remove quest", () => {
+          previousSplit = null;
           draft.quests.splice(draft.quests.indexOf(q), 1);
           dialog.close();
           showChange(q, "Quest removed from draft.");
@@ -559,9 +654,18 @@ function mount(root) {
         apply,
       ),
     );
+    function destinationLane() {
+      return lane.input.value === flexible.id
+        ? flexible.id
+        : Number(lane.input.value);
+    }
     function updatePositions() {
-      const destination = Number(day.input.value);
-      const others = dayQuests(destination).filter((other) => other !== q);
+      const destination = destinationLane();
+      target.label.hidden = destination !== flexible.id;
+      copyLegend.textContent = target.label.hidden
+        ? "Duplicate to"
+        : "Duplicate as fixed on";
+      const others = laneQuests(destination).filter((other) => other !== q);
       position.input.replaceChildren(
         ...Array.from({ length: others.length + 1 }, (_, i) =>
           el("option", {
@@ -573,8 +677,8 @@ function mount(root) {
               : `#${i + 1}`,
           })),
       );
-      position.input.value = destination === q.day
-        ? dayQuests(q.day).indexOf(q)
+      position.input.value = destination === laneOf(q)
+        ? laneQuests(destination).indexOf(q)
         : others.length;
     }
     function selectedDays() {
@@ -589,7 +693,7 @@ function mount(root) {
           : "Keep edits";
       });
     }
-    day.input.addEventListener("change", updatePositions);
+    lane.input.addEventListener("change", updatePositions);
     updatePositions();
     form.addEventListener("submit", (event) => {
       event.preventDefault();
@@ -610,13 +714,19 @@ function mount(root) {
         weight: Number(weight.input.value),
         pinned: pinned.checked,
       });
-      const destination = Number(day.input.value);
+      const destination = destinationLane();
       const index = Number(position.input.value);
-      if (destination !== q.day || index !== dayQuests(q.day).indexOf(q)) {
-        const anchor = dayQuests(destination).filter((other) =>
+      if (
+        destination !== laneOf(q) ||
+        index !== laneQuests(destination).indexOf(q)
+      ) {
+        const anchor = laneQuests(destination).filter((other) =>
           other !== q
         )[index];
         place(q, destination, anchor, !anchor);
+      }
+      if (destination === flexible.id) {
+        q.weeklyTarget = Number(target.input.value);
       }
       for (const day of destinations) {
         place({ ...q, id: null, sourceId: q.id ?? q.sourceId }, day);
@@ -653,35 +763,30 @@ function mount(root) {
 
   function previewSplit() {
     const unlocked = draft.quests.filter((q) => !q.pinned);
-    const fixed = draft.quests.reduce(
-      (sum, q) => sum + (q.pinned ? Number(q.exp) : 0),
+    const locked = draft.quests.reduce(
+      (sum, q) => sum + (q.pinned ? weeklyExp(q) : 0),
       0,
     );
-    const free = Number(draft.budget) - fixed;
+    const free = Number(draft.budget) - locked;
     if (free < 0) {
       feedback.textContent =
         "Locked EXP exceeds the budget. Raise the budget or unlock quests before splitting.";
       return;
     }
     if (!unlocked.length) {
+      feedback.textContent = free === 0
+        ? "Budget already allocated. Every quest is locked."
+        : "Every quest is locked. Unlock a quest to split the budget.";
+      return;
+    }
+    const shares = splitExp(unlocked, free);
+    if (!shares) {
       feedback.textContent =
-        "Every quest is locked. Unlock a quest to split the budget.";
+        "No exact split with these weekly targets. Change the budget or unlock another quest.";
       return;
     }
     previousSplit = unlocked.map((q) => [q, q.exp]);
-    const weights = unlocked.reduce((sum, q) => sum + q.weight, 0);
-    let left = free;
-    const shares = unlocked.map((q) => {
-      const points = free * q.weight;
-      const whole = Math.floor(points / weights);
-      q.exp = String(whole);
-      left -= whole;
-      return { q, remainder: points % weights };
-    });
-    shares.sort((a, b) => b.remainder - a.remainder); // Stable ties follow plan order.
-    for (const { q } of shares.slice(0, left)) {
-      q.exp = String(Number(q.exp) + 1);
-    }
+    for (const { q, exp } of shares) q.exp = String(exp);
     render();
     feedback.textContent = "Split previewed in draft. Locked EXP unchanged.";
   }
