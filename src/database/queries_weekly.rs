@@ -145,7 +145,7 @@ impl Database {
             quests_completed: capped_i32(completed),
             quests_total: capped_i32(completed.saturating_add(totals.try_get("remaining")?)),
             week_exp: capped_i32(earned),
-            week_exp_max: goal,
+            week_goal: goal,
             week_capacity: capacity,
             week_available: capped_i32(totals.try_get("available")?),
         })

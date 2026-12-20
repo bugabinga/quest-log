@@ -10,7 +10,7 @@ pub fn week_meter(stats: &QuestStats) -> Markup {
     let available = stats.week_available;
     let achievable = i64::from(earned) + i64::from(available);
     let missed = (i64::from(capacity) - achievable).max(0);
-    let goal = stats.week_exp_max;
+    let goal = stats.week_goal;
     let reached_goal = goal > 0 && earned >= goal;
     let perfect = capacity > 0 && earned == capacity;
 
@@ -75,7 +75,7 @@ mod tests {
             week_exp: earned,
             week_available: available,
             week_capacity: capacity,
-            week_exp_max: goal,
+            week_goal: goal,
             ..QuestStats::default()
         })
         .into_string()

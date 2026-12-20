@@ -99,7 +99,7 @@ fn every_page_uses_rewriter_safe_datastar_expressions() {
         quests_completed: 1,
         quests_total: 12,
         week_exp: 8,
-        week_exp_max: 50,
+        week_goal: 50,
         week_available: 32,
         week_capacity: 64,
         archived: 0,

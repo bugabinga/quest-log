@@ -284,7 +284,8 @@ function historyCount(history: string[], date: string): number {
 }
 
 Deno.test({
-  name: "Gameplay direct completion, reopen, stats, reload, highscore history",
+  name:
+    "Gameplay completion seal, weekly meter, reopen, reload, highscore history",
   sanitizeResources: false,
   sanitizeOps: false,
   async fn() {
@@ -304,6 +305,17 @@ Deno.test({
       await page.waitForSelector(`#quest-${fixture.id} .toggle-btn`, WAIT);
 
       const before = await questStats(page);
+      const meter = () =>
+        page.$eval("#week-meter", (node) => ({
+          earned: Number(
+            node.querySelector(".week-meter-score strong")?.textContent,
+          ),
+          capacity: node.querySelector(".week-meter-score")?.textContent?.split(
+            "/",
+          )[1],
+          goal: node.querySelector(".week-meter-goal-value")?.textContent,
+        }));
+      const start = await meter();
       const baseHighscore = await highscore(page);
       const baseDateCount = historyCount(
         baseHighscore.history,
@@ -326,7 +338,22 @@ Deno.test({
       assertEquals(completedStats.exp, before.exp + 7);
       assertEquals(completedStats.completed, before.completed + 1);
 
+      const cleared = { ...start, earned: start.earned + 7 };
+      assertEquals(await meter(), cleared);
+      const seal = await page.$eval(
+        `#quest-${fixture.id} .toggle-btn.completed`,
+        (button) => ({
+          label: button.textContent,
+          icon: getComputedStyle(button.querySelector(".quest-sigil")!)
+            .backgroundImage,
+        }),
+      );
+      assert(
+        seal.label?.includes("Undo today") &&
+          seal.icon.includes("quest-seal.svg"),
+      );
       const completedHighscore = await highscore(page);
+      assertEquals(await meter(), cleared);
       assertEquals(completedHighscore.totalExp, baseHighscore.totalExp + 7);
       assertEquals(
         completedHighscore.questsCompleted,
@@ -354,6 +381,7 @@ Deno.test({
       await page.waitForSelector(`#quest-${fixture.id} .toggle-btn`, WAIT);
       assertEquals(await questStats(page), before);
 
+      assertEquals(await meter(), start);
       const reopenedHighscore = await highscore(page);
       assertEquals(reopenedHighscore.totalExp, baseHighscore.totalExp);
       assertEquals(

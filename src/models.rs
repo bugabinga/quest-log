@@ -310,7 +310,7 @@ pub struct QuestStats {
     /// Experience earned this week.
     pub week_exp: i32,
     /// Weekly reward goal, not the available EXP.
-    pub week_exp_max: i32,
+    pub week_goal: i32,
     /// Earned, available and missed EXP combined.
     pub week_capacity: i32,
     /// Still earnable from today through Sunday, excluding earned EXP.
