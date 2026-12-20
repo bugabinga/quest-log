@@ -5,4 +5,5 @@ service "quest" {
     env TZ="Europe/Berlin" QUEST_LOG_DATA_DIR="/data" QUEST_LOG_REQUIRE_EXISTING_DB="1"
     secret "QUEST_LOG_EDITOR_PASSWORD_HASH"
     volume "data" "/data"
+    expose
 }

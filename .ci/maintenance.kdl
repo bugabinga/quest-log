@@ -1,0 +1,28 @@
+job maintenance {
+    image {
+        build {
+            containerfile ".ci/check.Containerfile"
+        }
+    }
+    trigger {
+        push {
+            branch trunk
+            include ".ci/maintenance/task.md"
+            include ".ci/check.Containerfile"
+        }
+        schedule "23 19 * * 2,5"
+    }
+    agent ".ci/maintenance/task.md"
+    model "bugabinga/glm-5.4"
+    git-write #true
+    request-cap 32
+    timeout "55m"
+    cache build {
+        path "target/maintenance"
+        key {
+            file Cargo.lock
+            file rust-toolchain.toml
+            file ".ci/check.Containerfile"
+        }
+    }
+}
