@@ -10,10 +10,12 @@ use axum::{
 use datastar::patch_signals::PatchSignals;
 use futures::Stream;
 
+use crate::extractors::Timezone;
 use crate::handlers::AppError;
 use crate::models::UpdateSettingsRequest;
 use crate::sse_response;
 use crate::state::AppState;
+use crate::time;
 
 use super::auth::extract_and_validate_session;
 
@@ -54,7 +56,16 @@ pub async fn update_settings_handler(
         ));
     }
 
-    let settings = state.db.update_settings(request).await.map_err(|e| {
+    let tz = Timezone::from_headers(&headers);
+    let settings = if tz.as_deref().is_some() {
+        state
+            .db
+            .update_settings_on(request, time::today_with_timezone(tz.as_deref()))
+            .await
+    } else {
+        state.db.update_settings(request).await
+    }
+    .map_err(|e| {
         tracing::error!(error = %e, "Failed to update settings");
         AppError::Database(e)
     })?;
@@ -68,7 +79,10 @@ pub async fn update_settings_handler(
         "settingsSaved": true
     });
 
-    let events: Vec<Event> = vec![PatchSignals::new(signals.to_string()).into()];
+    let events: Vec<Event> = vec![
+        PatchSignals::new(signals.to_string()).into(),
+        super::plan::changed(),
+    ];
 
     Ok(sse_response!(events))
 }

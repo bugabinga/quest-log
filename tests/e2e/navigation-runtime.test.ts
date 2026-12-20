@@ -227,7 +227,7 @@ Deno.test({
               const trailer = document.querySelector<HTMLElement>(
                 ".nav-link--trailer",
               );
-              return trailer !== null &&
+              return trailer?.closest("footer") != null &&
                 getComputedStyle(trailer).display !== "none" &&
                 trailer.getBoundingClientRect().width > 0;
             })(),
@@ -590,7 +590,7 @@ Deno.test({
             visible: true,
             timeout: WAIT,
           });
-          for (const label of ["Quests", "Rewards", "Settings"]) {
+          for (const label of ["Week", "Quests", "Rewards", "Settings"]) {
             await page.$$eval(".editor-tab", (tabs, label) => {
               const tab = tabs.find((e) => e.textContent?.includes(label));
               if (!(tab instanceof HTMLButtonElement)) {

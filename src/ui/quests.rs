@@ -129,6 +129,15 @@ pub fn quests_page(
             }
         }
 
+        @let archived = usize::try_from(stats.quests_completed).unwrap_or_default()
+            .saturating_sub(quests.iter().filter(|q| q.completed_today).count());
+        @if archived > 0 {
+            p {
+                "Completed before the schedule changed: " (archived) ". "
+                a href="/highscore" { "See earned EXP" }
+            }
+        }
+
         @if !error_message.is_empty() {
             div class="error-message" { (error_message) }
         }
@@ -182,7 +191,9 @@ pub fn quests_page(
             }
         } @else {
             div class="quests-list" id="quest-list" style="view-transition-name: quest-list;" {
-                p class="no-quests" { "Your parent forgot to assign quests for this day! Time to create some adventures! 🎮" }
+                @if archived == 0 {
+                    p class="no-quests" { "Your parent forgot to assign quests for this day! Time to create some adventures! 🎮" }
+                }
             }
         }
     };

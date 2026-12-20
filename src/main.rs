@@ -216,6 +216,7 @@ async fn main() {
     // returns an `axum::Router` configured to serve the embedded files.
     // We merge it into our application router so static files are served
     // with the same application state type (`AppState`).
+    let router = handlers::editor::plan::attach(router, &app_state);
     let app = router.merge(static_assets::static_router::<AppState>());
 
     let addr = SocketAddr::new(bind_addr, port);

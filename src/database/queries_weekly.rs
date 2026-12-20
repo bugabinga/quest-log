@@ -11,7 +11,7 @@ use crate::models::{
     WeeklyRewardDisplay,
 };
 
-use super::{Database, SetOrRemove};
+use super::{Database, SetOrRemove, queries_stats::capped_i32};
 
 impl Database {
     // Statistics and calculations
@@ -36,18 +36,43 @@ impl Database {
         week_end: NaiveDate,
     ) -> Result<i32, sqlx::Error> {
         tracing::trace!(week_start = %week_start, week_end = %week_end, "🧮 Calculating weekly EXP");
-        let result: (i32,) = sqlx::query_as(
-            "SELECT COALESCE(SUM(q.exp_value), 0) as total_exp
-             FROM quest_completions qc
-             JOIN quests q ON qc.quest_id = q.id
-             WHERE qc.completed_date >= ? AND qc.completed_date <= ?",
+        let exp: i64 = sqlx::query_scalar(
+            "SELECT COALESCE(SUM(earned_exp), 0) FROM quest_completions
+             WHERE completed_date BETWEEN ? AND ?",
         )
         .bind(week_start)
         .bind(week_end)
         .fetch_one(&self.pool)
         .await?;
 
-        Ok(result.0)
+        Ok(capped_i32(exp))
+    }
+
+    /// Record the live goal if tracking hasn't reached this week yet.
+    pub(super) async fn ensure_week_goal(&self, week_start: NaiveDate) -> Result<i32, sqlx::Error> {
+        const GOAL: &str = "SELECT exp_goal FROM weekly_goals WHERE week_start <= ? ORDER BY week_start DESC LIMIT 1";
+        if let Some(exp_goal) = sqlx::query_scalar(GOAL)
+            .bind(week_start)
+            .fetch_optional(&self.pool)
+            .await?
+        {
+            return Ok(exp_goal);
+        }
+
+        sqlx::query(
+            "INSERT INTO weekly_goals (week_start, exp_goal)
+             SELECT ?, weekly_exp_goal FROM settings WHERE id = 1
+             AND NOT EXISTS (SELECT 1 FROM weekly_goals WHERE week_start <= ?)",
+        )
+        .bind(week_start)
+        .bind(week_start)
+        .execute(&self.pool)
+        .await?;
+
+        sqlx::query_scalar(GOAL)
+            .bind(week_start)
+            .fetch_one(&self.pool)
+            .await
     }
 
     #[instrument(name = "📊 get_week_stats", skip(self))]
@@ -75,36 +100,35 @@ impl Database {
         tracing::debug!(selected_date = %selected_date, week_start = %week_start, week_end = %week_end, "📊 Getting week stats");
         let day_of_week = selected_date.weekday().num_days_from_sunday().cast_signed();
 
-        let today_quests = self.get_quests_for_day(day_of_week).await?;
-        let exp_today_max: i32 = today_quests.iter().map(|q| q.exp_value).sum();
-        let quests_total = i32::try_from(today_quests.len()).unwrap_or(i32::MAX);
-
-        let quest_ids: Vec<i64> = today_quests.iter().map(|q| q.id).collect();
-        let completion_status = self
-            .get_quests_completion_status(&quest_ids, selected_date)
+        let (earned_exp, completed, remaining_exp, remaining): (i64, i64, i64, i64) =
+            sqlx::query_as(
+                "SELECT earned.exp, earned.count, remaining.exp, remaining.count
+                 FROM (
+                     SELECT COALESCE(SUM(earned_exp), 0) AS exp, COUNT(*) AS count
+                     FROM quest_completions WHERE completed_date = ?1
+                 ) AS earned
+                 CROSS JOIN (
+                     SELECT COALESCE(SUM(q.exp_value), 0) AS exp, COUNT(*) AS count
+                     FROM quests q WHERE q.day_of_week = ?2 AND q.is_active = TRUE
+                     AND NOT EXISTS (
+                         SELECT 1 FROM quest_completions c
+                         WHERE c.quest_id = q.id AND c.completed_date = ?1
+                     )
+                 ) AS remaining",
+            )
+            .bind(selected_date)
+            .bind(day_of_week)
+            .fetch_one(&self.pool)
             .await?;
 
-        let mut exp_today = 0i32;
-        let mut quests_completed = 0i32;
-        for quest in &today_quests {
-            if completion_status.get(&quest.id).copied().unwrap_or(false) {
-                exp_today = exp_today
-                    .checked_add(quest.exp_value)
-                    .ok_or_else(|| sqlx::Error::Protocol("Integer overflow in exp_today".into()))?;
-                quests_completed = quests_completed.checked_add(1).ok_or_else(|| {
-                    sqlx::Error::Protocol("Integer overflow in quests_completed".into())
-                })?;
-            }
-        }
-
         let week_exp = self.calculate_weekly_exp(week_start, week_end).await?;
-        let week_exp_max = self.get_settings().await?.weekly_exp_goal;
+        let week_exp_max = self.ensure_week_goal(week_start).await?;
 
         Ok(crate::models::QuestStats {
-            exp_today,
-            exp_today_max,
-            quests_completed,
-            quests_total,
+            exp_today: capped_i32(earned_exp),
+            exp_today_max: capped_i32(earned_exp.saturating_add(remaining_exp)),
+            quests_completed: capped_i32(completed),
+            quests_total: capped_i32(completed.saturating_add(remaining)),
             week_exp,
             week_exp_max,
         })

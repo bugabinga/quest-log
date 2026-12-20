@@ -1,24 +1,25 @@
 //! Highscore/Stats handlers for the Quest Log
 
-use axum::{extract::State, response::Html, response::IntoResponse};
-use chrono::NaiveDate;
+use std::collections::BTreeMap;
 
+use axum::{extract::State, http::HeaderMap, response::Html, response::IntoResponse};
+use chrono::{Days, NaiveDate};
+
+use crate::extractors::Timezone;
 use crate::handlers::AppError;
 use crate::state::AppState;
-use crate::ui;
+use crate::{time, ui};
 
-/// Highscore statistics data
-pub struct HighscoreData {
-    /// Total experience points earned
-    pub total_exp: i32,
-    /// Number of quests completed
-    pub quests_completed: i32,
-    /// Number of rewards claimed
-    pub rewards_claimed: i32,
-    /// Number of weekly champions
-    pub weekly_champions: i32,
-    /// Quest completions grouped by date
-    pub completions_by_date: Vec<(NaiveDate, i32)>,
+pub(crate) struct CompletedQuest {
+    pub(crate) title: Option<String>,
+    pub(crate) exp: Option<i32>,
+    pub(crate) estimated: bool,
+}
+
+#[derive(Default)]
+pub(crate) struct WeekHistory {
+    pub(crate) goal: Option<i32>,
+    pub(crate) days: BTreeMap<NaiveDate, Vec<CompletedQuest>>,
 }
 
 /// Get highscore statistics
@@ -26,26 +27,56 @@ pub struct HighscoreData {
 /// # Errors
 ///
 /// Returns an error if database queries fail
-pub async fn highscore(State(state): State<AppState>) -> Result<impl IntoResponse, AppError> {
-    let aggregates = state
-        .db
-        .get_highscore_stats()
+pub async fn highscore(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, AppError> {
+    let db = &state.db;
+    let tz = Timezone::from_headers(&headers);
+    let server_tz = std::env::var("TZ").ok();
+    let today = time::today_with_timezone(tz.as_deref().or(server_tz.as_deref()));
+    let (current_week, week_end) = time::get_week_bounds(today);
+    let goals = db
+        .get_goal_history(current_week)
         .await
         .map_err(AppError::Database)?;
-    let completions_by_date = state
-        .db
-        .get_recent_completion_counts(30)
+    let completions = db
+        .get_completion_history(week_end)
         .await
         .map_err(AppError::Database)?;
+    let aggregates = db.get_highscore_stats().await.map_err(AppError::Database)?;
 
-    let data = HighscoreData {
-        total_exp: aggregates.total_exp,
-        quests_completed: aggregates.quests_completed,
-        rewards_claimed: aggregates.rewards_claimed,
-        weekly_champions: aggregates.weekly_champions,
-        completions_by_date,
-    };
+    let mut weeks = BTreeMap::<NaiveDate, WeekHistory>::new();
+    weeks.entry(current_week).or_default();
+    for (date, title, exp, estimated) in completions {
+        let (start, _) = time::get_week_bounds(date);
+        weeks
+            .entry(start)
+            .or_default()
+            .days
+            .entry(date)
+            .or_default()
+            .push(CompletedQuest {
+                title,
+                exp,
+                estimated,
+            });
+    }
 
-    let html = ui::highscore::highscore_page(&data);
+    // Goal changes are newest first. Show empty tracked weeks too, carrying forward
+    // the goal until it changes, but never invent a goal before tracking began.
+    let mut week = current_week;
+    for (start, goal) in goals {
+        while week >= start {
+            weeks.entry(week).or_default().goal = Some(goal);
+            week = week - Days::new(7);
+        }
+    }
+
+    let html = ui::highscore::weekly_highscore_page(&aggregates, current_week, &weeks);
     Ok(Html(html.into_string()).into_response())
 }
+
+#[cfg(test)]
+#[path = "weekly_history_tests.rs"]
+mod weekly_history_tests;

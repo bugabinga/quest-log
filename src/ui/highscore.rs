@@ -1,64 +1,30 @@
-use chrono::NaiveDate;
+use std::collections::BTreeMap;
 
-use crate::handlers::stats::HighscoreData;
+use chrono::{Datelike, Days, NaiveDate};
+use maud::{Markup, html};
+
+use crate::handlers::stats::WeekHistory;
+use crate::models::HighscoreStats;
 use crate::ui::base::{PageData, base_page};
-use maud::html;
 
-/// Renders the highscore page showing user statistics and quest history.
-#[must_use]
-pub fn highscore_page(data: &HighscoreData) -> maud::Markup {
+pub(crate) fn weekly_highscore_page(
+    stats: &HighscoreStats,
+    current_week: NaiveDate,
+    weeks: &BTreeMap<NaiveDate, WeekHistory>,
+) -> Markup {
     let body_content = html! {
         h1 class="rainbow-text" { "🏆 Highscore 🏆" }
-
-        div class="highscore-stats" {
-            div class="stat-card" {
-                span class="stat-icon" { "⚔️" }
-                span class="stat-value" { (data.total_exp) }
-                span class="stat-label" { "Total EXP" }
-            }
-
-            div class="stat-card" {
-                span class="stat-icon" { "✅" }
-                span class="stat-value" { (data.quests_completed) }
-                span class="stat-label" { "Quests Completed" }
-            }
-
-            div class="stat-card" {
-                span class="stat-icon" { "🎁" }
-                span class="stat-value" { (data.rewards_claimed) }
-                span class="stat-label" { "Rewards Claimed" }
-            }
-
-            div class="stat-card" {
-                span class="stat-icon" { "👑" }
-                span class="stat-value" { (data.weekly_champions) }
-                span class="stat-label" { "Weekly Champions" }
+        h2 { "📜 Weekly Quest History" }
+        div class="history-weeks" {
+            @for (&start, week) in weeks.iter().rev() {
+                (history_week(start, start == current_week, week))
             }
         }
-
-        h2 { "📜 Quest History" }
-
-        div class="history-list" {
-            @if data.completions_by_date.is_empty() {
-                p { "No quest completions yet. Start completing quests to see your history!" }
-            } @else {
-                table class="history-table" {
-                    thead {
-                        tr {
-                            th { "Date" }
-                            th { "Quests Completed" }
-                        }
-                    }
-                    tbody {
-                        @for (date, count) in &data.completions_by_date {
-                            tr {
-                                td { (format_date(*date)) }
-                                td { (count) }
-                            }
-                        }
-                    }
-                }
-            }
+        div class="highscore-stats" {
+            (stat_card("⚔️", stats.total_exp, "Total EXP"))
+            (stat_card("✅", stats.quests_completed, "Quests Completed"))
+            (stat_card("🎁", stats.rewards_claimed, "Rewards Claimed"))
+            (stat_card("👑", stats.weekly_champions, "Weekly Champions"))
         }
     };
 
@@ -70,28 +36,91 @@ pub fn highscore_page(data: &HighscoreData) -> maud::Markup {
         computed: None,
         show_nav: true,
         active_route: Some("/highscore".to_string()),
-        extra_scripts: None,
+        extra_scripts: Some(html! { link rel="stylesheet" href="/history.css"; }.into_string()),
     })
 }
 
+fn history_week(start: NaiveDate, is_current: bool, week: &WeekHistory) -> Markup {
+    let end = start + Days::new(6);
+    let quests = week.days.values().flatten();
+    let earned: i64 = quests
+        .clone()
+        .filter_map(|quest| quest.exp.map(i64::from))
+        .sum();
+    let estimated = quests.clone().any(|quest| quest.estimated);
+    let unknown = quests.clone().any(|quest| quest.exp.is_none());
+    html! {
+        details class="history-week" {
+            summary {
+                span class="history-week-label" {
+                    @if is_current { strong { "This week" } }
+                    span {
+                        (start.format(if start.year() == end.year() { "%-d %b" } else { "%-d %b %Y" }))
+                        " – " (end.format("%-d %b %Y"))
+                    }
+                }
+                span class="history-score" {
+                    strong {
+                        (earned)
+                        @if let Some(goal) = week.goal { " / " (goal) }
+                        " EXP"
+                    }
+                    @if week.goal.is_none() { small { "Goal not recorded" } }
+                    @if estimated { small { "Includes estimates" } }
+                    @if unknown { small { "Some EXP unknown" } }
+                }
+                @if let Some(goal) = week.goal.filter(|&goal| goal > 0) {
+                    progress class="history-progress" aria-label="Weekly EXP" value=(earned.clamp(0, i64::from(goal))) max=(goal) {}
+                }
+            }
+            @if week.days.is_empty() {
+                p class="history-empty" { "No quests completed yet." }
+            } @else {
+                table class="history-table" {
+                    thead { tr { th scope="col" { "Day" } th scope="col" { "Quests" } } }
+                    tbody {
+                        @for (date, quests) in &week.days {
+                            tr class="history-day" {
+                                td { time datetime=(date) { (format_date(*date)) } }
+                                td { (quests.len()) }
+                            }
+                            tr class="history-day-quests" {
+                                td colspan="2" {
+                                    ul class="history-quests" {
+                                        @for quest in quests {
+                                            li {
+                                                span { (quest.title.as_deref().unwrap_or("Quest title unavailable")) }
+                                                span class="history-quest-exp" {
+                                                    @if let Some(exp) = quest.exp { (exp) " EXP" }
+                                                    @else { "EXP unknown" }
+                                                    @if quest.estimated { small { "Estimate" } }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                @if estimated {
+                    p class="history-note" { "Older titles and EXP were copied from the quests when history tracking began." }
+                }
+            }
+        }
+    }
+}
+
+fn stat_card(icon: &str, value: i32, label: &str) -> Markup {
+    html! {
+        div class="stat-card" {
+            span class="stat-icon" { (icon) }
+            span class="stat-value" { (value) }
+            span class="stat-label" { (label) }
+        }
+    }
+}
+
 fn format_date(date: NaiveDate) -> String {
-    use chrono::Datelike;
-    let day = date.day();
-    let month = match date.month() {
-        1 => "Jan",
-        2 => "Feb",
-        3 => "Mar",
-        4 => "Apr",
-        5 => "May",
-        6 => "Jun",
-        7 => "Jul",
-        8 => "Aug",
-        9 => "Sep",
-        10 => "Oct",
-        11 => "Nov",
-        12 => "Dec",
-        _ => "?",
-    };
-    let year = date.year();
-    format!("{day} {month} {year}")
+    date.format("%-d %b %Y").to_string()
 }

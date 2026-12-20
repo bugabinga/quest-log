@@ -68,6 +68,8 @@ Deno.test({
     try {
       const page = await newPage(browser);
       await login(page);
+      await clickButton(page, "Quests");
+      await page.waitForSelector("#quests-panel", { visible: true });
       await clickButton(page, "Add Quest");
       await page.waitForSelector("#quest-title", { visible: true });
       await verifyRequiredTitleBinding(

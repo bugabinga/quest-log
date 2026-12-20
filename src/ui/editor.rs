@@ -72,6 +72,12 @@ pub fn editor_page(
                 div class="editor-container" {
                     div class="editor-tabs" {
                         button
+                            class=(if active_tab == "week" { "editor-tab editor-tab--active" } else { "editor-tab" })
+                            data-class:editor-tab--active="$_activeTab === 'week'"
+                            data-on:click="$_activeTab = 'week'" {
+                            "🗓 Week"
+                        }
+                        button
                             class=(if active_tab == "quests" { "editor-tab editor-tab--active" } else { "editor-tab" })
                             data-class:editor-tab--active="$_activeTab === 'quests'"
                             data-on:click="$_activeTab = 'quests'" {
@@ -92,8 +98,14 @@ pub fn editor_page(
                     }
 
                     div class="editor-content" {
+                        div id="week-panel" class="editor-panel" style=(if active_tab == "week" { "" } else { "display: none;" }) data-show="$_activeTab === 'week'" {
+                            div id="weekly-planner" { "Loading week…" }
+                        }
                         // Quests Tab
                         div class="editor-panel" style=(if active_tab == "quests" { "" } else { "display: none;" }) data-show="$_activeTab === 'quests'" {
+                            p class="plan-notice" {
+                                "Apply or discard your changes in Week before editing live quests."
+                            }
                             (editor_quests_panel(quests))
                         }
 
@@ -125,7 +137,13 @@ pub fn editor_page(
         computed: Some(computed),
         show_nav: true,
         active_route: Some("/editor".to_string()),
-        extra_scripts: None,
+        extra_scripts: is_authenticated.then(|| {
+            html! {
+                link rel="stylesheet" href="/planner.css";
+                script type="module" src="/js/planner.js" {}
+            }
+            .into_string()
+        }),
     };
 
     base_page(&page_data)
@@ -136,7 +154,7 @@ fn editor_quests_panel(quests: &[Quest]) -> Markup {
     html! {
         div id="quests-panel" {
             div class="panel-header" {
-                h2 { "📜 Quest Management" }
+                h2 { "Live quests" }
                 button
                     class="editor-btn editor-btn--primary"
                     data-on:click="$_showQuestForm = true; $_editingQuestId = null; $_questTitle = ''; $_questDescription = ''; $_questExpValue = 10; $_questDayOfWeek = 0; $_questImage = []; document.getElementById('quest-image').value = ''" {
@@ -452,6 +470,7 @@ fn editor_settings_panel(settings: &Settings) -> Markup {
                 h2 { "⚙️ Settings" }
             }
 
+            p class="plan-notice" { "Save or discard your draft in Week before changing the goal." }
             form id="settings-form" class="editor-form editor-form--settings" data-on:submit__prevent="@put('/editor/settings', {contentType: 'form'})" {
                 h3 { "Weekly Goal" }
 
@@ -465,7 +484,7 @@ fn editor_settings_panel(settings: &Settings) -> Markup {
                         min="0"
                         value=(settings.weekly_exp_goal)
                         placeholder="100";
-                    p class="form-hint" { "The total EXP required to unlock all rewards for the week" }
+                    p class="form-hint" { "Progress target for this week and future weeks. Each reward has its own EXP requirement." }
                 }
 
                 div class="form-actions" {

@@ -87,10 +87,6 @@ pub fn base_page(data: &PageData) -> maud::Markup {
                                 span class="nav-icon nav-icon--scroll" {}
                                 span { "Editor" }
                             }
-                            button type="button" class="nav-link nav-link--trailer" {
-                                span class="nav-icon nav-icon--crystal" {}
-                                span { "Trailer" }
-                            }
                         }
                     }
                 }
@@ -113,6 +109,15 @@ pub fn base_page(data: &PageData) -> maud::Markup {
 
                         div style="display: none;" {
                             div data-on-signal-patch="($rewardClaimed && setTimeout(() => $rewardClaimed = null, 2500))" data-on-signal-patch-filter=(r"{include: /^rewardClaimed$/}") {}
+                        }
+                    }
+                }
+
+                @if data.show_nav {
+                    footer {
+                        button type="button" class="nav-link nav-link--trailer" {
+                            span class="nav-icon nav-icon--crystal" {}
+                            span { "Replay trailer" }
                         }
                     }
                 }

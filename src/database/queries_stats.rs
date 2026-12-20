@@ -4,8 +4,14 @@ use crate::models::HighscoreStats;
 
 use super::Database;
 
-fn capped_i32(value: i64) -> i32 {
-    i32::try_from(value).unwrap_or(i32::MAX)
+type CompletionHistoryRow = (NaiveDate, Option<String>, Option<i32>, bool);
+
+pub(super) fn capped_i32(value: i64) -> i32 {
+    match i32::try_from(value) {
+        Ok(value) => value,
+        Err(_) if value < 0 => i32::MIN,
+        Err(_) => i32::MAX,
+    }
 }
 
 impl Database {
@@ -18,12 +24,11 @@ impl Database {
         tracing::trace!("🏆 Fetching highscore aggregates");
         let result: (i64, i64, i64, i64) = sqlx::query_as(
             "SELECT
-                COALESCE(SUM(q.exp_value), 0),
-                COUNT(qc.id),
+                COALESCE(SUM(earned_exp), 0),
+                COUNT(*),
                 (SELECT COUNT(*) FROM reward_claims),
                 (SELECT COUNT(*) FROM weekly_champions)
-             FROM quest_completions qc
-             JOIN quests q ON q.id = qc.quest_id",
+             FROM quest_completions",
         )
         .fetch_one(&self.pool)
         .await?;
@@ -36,31 +41,30 @@ impl Database {
         })
     }
 
-    /// Returns recent quest-completion counts grouped by date, newest first.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error if the database query fails.
-    pub async fn get_recent_completion_counts(
+    pub(crate) async fn get_goal_history(
         &self,
-        limit: u32,
+        current_week: NaiveDate,
     ) -> Result<Vec<(NaiveDate, i32)>, sqlx::Error> {
-        tracing::trace!(limit, "📜 Fetching recent completion counts");
-        let rows: Vec<(NaiveDate, i64)> = sqlx::query_as(
-            "SELECT completed_date, COUNT(*)
-             FROM quest_completions
-             GROUP BY completed_date
-             ORDER BY completed_date DESC
-             LIMIT ?",
+        self.ensure_week_goal(current_week).await?;
+        sqlx::query_as(
+            "SELECT week_start, exp_goal FROM weekly_goals WHERE week_start <= ? ORDER BY week_start DESC",
         )
-        .bind(i64::from(limit))
+        .bind(current_week)
         .fetch_all(&self.pool)
-        .await?;
+        .await
+    }
 
-        Ok(rows
-            .into_iter()
-            .map(|(date, count)| (date, capped_i32(count)))
-            .collect())
+    pub(crate) async fn get_completion_history(
+        &self,
+        latest_date: NaiveDate,
+    ) -> Result<Vec<CompletionHistoryRow>, sqlx::Error> {
+        sqlx::query_as(
+            "SELECT completed_date, quest_title, earned_exp, is_estimate FROM quest_completions
+             WHERE completed_date <= ? ORDER BY completed_date, id",
+        )
+        .bind(latest_date)
+        .fetch_all(&self.pool)
+        .await
     }
 }
 
@@ -74,7 +78,7 @@ mod tests {
     use super::Database;
 
     #[tokio::test]
-    async fn highscore_queries_aggregate_in_sql_and_limit_history() {
+    async fn history_keeps_more_than_thirty_days_and_respects_end_date() {
         let pool = SqlitePool::connect("sqlite::memory:")
             .await
             .expect("in-memory database should open");
@@ -109,28 +113,16 @@ mod tests {
         assert_eq!(stats.rewards_claimed, 0);
         assert_eq!(stats.weekly_champions, 0);
 
+        let cutoff = NaiveDate::from_ymd_opt(2025, 2, 5).expect("valid date");
         let history = db
-            .get_recent_completion_counts(30)
+            .get_completion_history(cutoff)
             .await
             .expect("history should load");
-        assert_eq!(history.len(), 30);
+        assert_eq!(history.len(), 36);
+        assert_eq!(history[0].0, first_date);
         assert_eq!(
-            history.first().copied(),
-            Some((
-                first_date
-                    .checked_add_signed(TimeDelta::days(39))
-                    .expect("fixture date should remain valid"),
-                1,
-            ))
-        );
-        assert_eq!(
-            history.last().copied(),
-            Some((
-                first_date
-                    .checked_add_signed(TimeDelta::days(10))
-                    .expect("fixture date should remain valid"),
-                1,
-            ))
+            history[35],
+            (cutoff, Some("History fixture".into()), Some(10), false)
         );
     }
 }

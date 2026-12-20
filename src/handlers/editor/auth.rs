@@ -145,7 +145,7 @@ pub async fn editor_page_handler(
         AppError::Database(e)
     })?;
 
-    let html = ui::editor::editor_page(true, "quests", &quests, &rewards, &settings);
+    let html = ui::editor::editor_page(true, "week", &quests, &rewards, &settings);
     Ok(Html(html.into_string()))
 }
 

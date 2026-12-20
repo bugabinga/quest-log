@@ -232,7 +232,8 @@ impl Database {
     pub async fn get_quests_for_day(&self, day_of_week: i32) -> Result<Vec<Quest>, sqlx::Error> {
         tracing::trace!(day_of_week, "📋 Fetching quests for day");
         let quests = sqlx::query_as::<_, Quest>(
-            "SELECT * FROM quests WHERE day_of_week = ? AND is_active = TRUE ORDER BY created_at",
+            "SELECT * FROM quests WHERE day_of_week = ? AND is_active = TRUE
+             ORDER BY sort_order, created_at, id",
         )
         .bind(day_of_week)
         .fetch_all(&self.pool)
@@ -519,6 +520,9 @@ impl Database {
             return Err(sqlx::Error::RowNotFound); // Quest doesn't exist
         }
 
+        let (week_start, _) = time::get_week_bounds(date);
+        self.ensure_week_goal(week_start).await?;
+
         // Check if already completed
         let exists = self.is_quest_completed_today(quest_id, date).await?;
 
@@ -541,13 +545,15 @@ impl Database {
         } else {
             // Not completed - insert to complete
             match sqlx::query(
-                "INSERT INTO quest_completions (quest_id, completed_date) VALUES (?, ?)",
+                "INSERT INTO quest_completions (quest_id, completed_date, quest_title, earned_exp)
+                 SELECT id, ?, title, exp_value FROM quests WHERE id = ?",
             )
-            .bind(quest_id)
             .bind(date)
+            .bind(quest_id)
             .execute(&self.pool)
             .await
             {
+                Ok(result) if result.rows_affected() == 0 => Err(sqlx::Error::RowNotFound),
                 Ok(_) => {
                     tracing::info!(quest_id, date = %date, "🎉 Quest completed! +EXP");
                     Ok(ToggleResult::NewlyCompleted)
@@ -596,23 +602,45 @@ impl Database {
         &self,
         req: UpdateSettingsRequest,
     ) -> Result<Settings, sqlx::Error> {
-        tracing::debug!(
-            weekly_exp_goal = req.weekly_exp_goal,
-            "⚙️ Updating settings"
-        );
+        let tz = std::env::var("TZ").ok();
+        self.update_settings_on(req, time::today_with_timezone(tz.as_deref()))
+            .await
+    }
+
+    /// Update the setting and set the goal for the request-local week onwards.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the goal is negative or the database write fails.
+    pub async fn update_settings_on(
+        &self,
+        req: UpdateSettingsRequest,
+        today: NaiveDate,
+    ) -> Result<Settings, sqlx::Error> {
         if req.weekly_exp_goal < 0 {
             return Err(sqlx::Error::Protocol(
                 "weekly_exp_goal must be non-negative".into(),
             ));
         }
-        let now = Utc::now();
-        sqlx::query_as::<_, Settings>(
+        let (week_start, _) = time::get_week_bounds(today);
+        let mut tx = self.pool.begin().await?;
+        let settings = sqlx::query_as::<_, Settings>(
             "UPDATE settings SET weekly_exp_goal = ?, updated_at = ? WHERE id = 1 RETURNING *",
         )
         .bind(req.weekly_exp_goal)
-        .bind(now)
-        .fetch_one(&self.pool)
-        .await
+        .bind(Utc::now())
+        .fetch_one(&mut *tx)
+        .await?;
+        sqlx::query(
+            "INSERT INTO weekly_goals (week_start, exp_goal) VALUES (?, ?)
+             ON CONFLICT (week_start) DO UPDATE SET exp_goal = excluded.exp_goal",
+        )
+        .bind(week_start)
+        .bind(settings.weekly_exp_goal)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        Ok(settings)
     }
 
     // Reward operations
@@ -675,16 +703,18 @@ impl Database {
     ///
     /// # Returns
     ///
-    /// Vector of all quests ordered by day of week and creation date
+    /// Vector of all quests in schedule order
     ///
     /// # Errors
     ///
     /// Returns an error if the database query fails
     pub async fn get_all_quests(&self) -> Result<Vec<Quest>, sqlx::Error> {
         tracing::debug!("📋 Fetching all quests for editor");
-        sqlx::query_as::<_, Quest>("SELECT * FROM quests ORDER BY day_of_week, created_at")
-            .fetch_all(&self.pool)
-            .await
+        sqlx::query_as::<_, Quest>(
+            "SELECT * FROM quests ORDER BY (day_of_week + 6) % 7, sort_order, created_at, id",
+        )
+        .fetch_all(&self.pool)
+        .await
     }
 
     /// Get all rewards (including inactive) for the editor

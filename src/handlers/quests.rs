@@ -207,11 +207,6 @@ pub async fn quests_handler(
         })
         .collect();
 
-    let total_exp: i32 = quests_display
-        .iter()
-        .filter_map(|q| q.completed_today.then_some(q.exp_value))
-        .sum();
-
     let error_message = String::new();
 
     let is_today = selected_date == today;
@@ -237,21 +232,7 @@ pub async fn quests_handler(
 
     let weekly_stats = db
         .get_week_stats(selected_date, week_start, week_end)
-        .await
-        .unwrap_or_else(|e| {
-            tracing::warn!(error = %e, "⚠️ Failed to get week stats, using defaults");
-            crate::models::QuestStats {
-                exp_today: total_exp,
-                exp_today_max: quests_display.iter().map(|q| q.exp_value).sum(),
-                week_exp: 0,
-                week_exp_max: 0,
-                quests_completed: i32::try_from(
-                    quests_display.iter().filter(|q| q.completed_today).count(),
-                )
-                .unwrap_or(0),
-                quests_total: i32::try_from(quests_display.len()).unwrap_or(0),
-            }
-        });
+        .await?;
 
     let html = ui::quests::quests_page(
         &quests_display,

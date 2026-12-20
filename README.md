@@ -5,6 +5,14 @@ Parents manage quests, rewards, and settings in the editor UI.
 
 [Quest Log](https://quest.apps.bugabinga.net) runs on klops.
 
+## Weekly planner
+
+Set `TZ` to the household time zone (e.g. `Europe/Berlin`, default UTC).
+The first request on or after Monday activates the scheduled week.
+Use **Apply this week** for immediate changes.
+The EXP budget sets the split, not the reward goal.
+Past completions keep their earned EXP, even if a quest is removed.
+
 ## Develop
 
 Use `cargo x`. Do not call project build/test commands directly.

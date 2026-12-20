@@ -60,6 +60,7 @@ pub struct Database {
     pool: SqlitePool,
 }
 
+pub(crate) mod plan;
 mod queries;
 mod queries_core;
 mod queries_stats;

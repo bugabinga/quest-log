@@ -16,8 +16,12 @@
 //! Run `cargo insta test --accept` to accept all pending snapshot changes.
 //! This is typically needed when HTML structure changes intentionally.
 
-use chrono::NaiveDate;
-use quest_log::handlers::stats::HighscoreData;
+use axum::{
+    body::to_bytes,
+    extract::State,
+    http::{HeaderMap, HeaderValue, StatusCode},
+    response::IntoResponse,
+};
 use quest_log::models::ClaimState;
 use quest_log::models::WeeklyRewardDisplay;
 use quest_log::ui::auth::auth_modal;
@@ -29,7 +33,15 @@ use quest_log::ui::fragments::quest_list::quest_list;
 use quest_log::ui::fragments::today_button::today_button;
 use quest_log::ui::fragments::toggle::{QuestDisplay, toggle};
 use quest_log::ui::fragments::weekly_rewards::weekly_rewards;
-use quest_log::ui::highscore::highscore_page;
+use quest_log::{
+    database::Database,
+    handlers::stats::highscore,
+    models::{CreateQuestRequest, UpdateSettingsRequest},
+    state::AppState,
+    time,
+};
+use sqlx::SqlitePool;
+use tokio::sync::broadcast;
 
 // ============================================================================
 // Toggle Tests
@@ -329,33 +341,62 @@ fn auth_modal_basic() {
 // Highscore Page Tests
 // ============================================================================
 
-#[test]
-fn highscore_page_with_data() {
-    let fixture = HighscoreData {
-        total_exp: 15000,
-        quests_completed: 42,
-        rewards_claimed: 8,
-        weekly_champions: 3,
-        completions_by_date: vec![
-            (NaiveDate::from_ymd_opt(2026, 3, 21).unwrap(), 5),
-            (NaiveDate::from_ymd_opt(2026, 3, 20).unwrap(), 3),
-            (NaiveDate::from_ymd_opt(2026, 3, 19).unwrap(), 4),
-            (NaiveDate::from_ymd_opt(2026, 3, 18).unwrap(), 2),
-        ],
-    };
-    let html = highscore_page(&fixture).into_string();
-    insta::assert_snapshot!(html);
+async fn highscore_db() -> Result<Database, sqlx::Error> {
+    let db = Database::with_pool(SqlitePool::connect("sqlite::memory:").await?);
+    db.migrate().await?;
+    Ok(db)
 }
 
-#[test]
-fn highscore_page_empty() {
-    let fixture = HighscoreData {
-        total_exp: 0,
-        quests_completed: 0,
-        rewards_claimed: 0,
-        weekly_champions: 0,
-        completions_by_date: vec![],
-    };
-    let html = highscore_page(&fixture).into_string();
+async fn render_highscore(db: Database) -> Result<String, Box<dyn std::error::Error>> {
+    let state = AppState::new(db, broadcast::channel(8).0);
+    let mut headers = HeaderMap::new();
+    headers.insert("X-Timezone", HeaderValue::from_static("UTC"));
+    time::set_fake_datetime("2026-03-25T12:00:00Z".parse()?);
+    let response = highscore(State(state), headers).await;
+    time::reset_today();
+    let response = response?.into_response();
+    assert_eq!(response.status(), StatusCode::OK);
+    Ok(String::from_utf8(
+        to_bytes(response.into_body(), usize::MAX).await?.to_vec(),
+    )?)
+}
+
+#[tokio::test]
+async fn highscore_page_with_data() -> Result<(), Box<dyn std::error::Error>> {
+    let db = highscore_db().await?;
+    let past = "2026-03-16".parse()?;
+    let current = "2026-03-23".parse()?;
+    for (title, exp, date) in [
+        ("Read together", 20, past),
+        ("Feed the cat", 10, past),
+        ("Tidy the treasure chest", 15, current),
+    ] {
+        let quest = db
+            .create_quest(CreateQuestRequest {
+                title: title.into(),
+                exp_value: Some(exp),
+                description: None,
+                day_of_week: 1,
+            })
+            .await?;
+        db.toggle_quest_completion(quest.id, date).await?;
+    }
+    db.update_settings_on(
+        UpdateSettingsRequest {
+            weekly_exp_goal: 140,
+        },
+        current,
+    )
+    .await?;
+    db.create_weekly_champion(past).await?;
+    let html = render_highscore(db).await?;
     insta::assert_snapshot!(html);
+    Ok(())
+}
+
+#[tokio::test]
+async fn highscore_page_empty() -> Result<(), Box<dyn std::error::Error>> {
+    let html = render_highscore(highscore_db().await?).await?;
+    insta::assert_snapshot!(html);
+    Ok(())
 }

@@ -126,6 +126,7 @@ pub async fn create_quest_handler(
             .use_view_transition(true)
             .into(),
         PatchSignals::new(signals).into(),
+        super::plan::changed(),
     ];
 
     Ok(sse_response!(events))
@@ -172,6 +173,7 @@ pub async fn delete_quest_handler(
             .use_view_transition(true)
             .into(),
         PatchSignals::new(signals.to_string()).into(),
+        super::plan::changed(),
     ];
 
     Ok(sse_response!(events))
@@ -304,6 +306,7 @@ pub async fn update_quest_handler(
             .use_view_transition(true)
             .into(),
         PatchSignals::new(signals).into(),
+        super::plan::changed(),
     ];
 
     Ok(sse_response!(events))

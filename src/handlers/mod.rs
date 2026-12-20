@@ -93,6 +93,13 @@ impl AppError {
 
 impl IntoResponse for AppError {
     fn into_response(self) -> Response<Body> {
+        if let Self::Database(sqlx::Error::Database(error)) = &self
+            && error.message() == "Scheduled plan exists"
+        {
+            return (StatusCode::CONFLICT, axum::Json(serde_json::json!({
+                "error": "A plan is scheduled. Reload Week and apply or discard it before editing live quests."
+            }))).into_response();
+        }
         let message = self.message();
         let html = ui::error::error_page(self.title(), self.heading(), &message);
         (self.status_code(), Html(html.into_string())).into_response()
