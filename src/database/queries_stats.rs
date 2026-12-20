@@ -45,7 +45,6 @@ impl Database {
         &self,
         current_week: NaiveDate,
     ) -> Result<Vec<(NaiveDate, i32)>, sqlx::Error> {
-        self.ensure_week_goal(current_week).await?;
         sqlx::query_as(
             "SELECT week_start, exp_goal FROM weekly_goals WHERE week_start <= ? ORDER BY week_start DESC",
         )
