@@ -141,6 +141,25 @@ async function clickRowAction(
   );
 }
 
+async function submitForm(
+  page: Page,
+  kind: Kind,
+  id?: number,
+): Promise<ResponseInfo> {
+  const selector = `${
+    editor[kind].panel
+  } .form-actions button.editor-btn--primary:enabled`;
+  await page.waitForSelector(selector, { visible: true, timeout: WAIT });
+  const path = `/editor/${editor[kind].path}`;
+  const [response] = await Promise.all([
+    id === undefined
+      ? responseFor(page, "POST", path)
+      : responseFor(page, "PUT", `${path}/${id}`),
+    clickText(page, selector, id === undefined ? "Save" : "Update"),
+  ]);
+  return response;
+}
+
 function responseFor(
   page: Page,
   method: string,
@@ -455,17 +474,7 @@ for (const kind of ["quest", "reward"] as const) {
             await waitForImagePayloadReady(page, kind);
           }
 
-          const response = responseFor(
-            page,
-            "POST",
-            `/editor/${editor[kind].path}`,
-          );
-          await clickText(
-            page,
-            `${editor[kind].panel} .form-actions button`,
-            "Save",
-          );
-          const result = await response;
+          const result = await submitForm(page, kind);
           assertResponse(result, 200, `${kind} UI create`);
           assert(
             result.body.includes(title),
@@ -575,17 +584,7 @@ for (const kind of ["quest", "reward"] as const) {
         await fill(page, editor[kind].description, "Updated through editor");
         await fill(page, editor[kind].exp, kind === "quest" ? "37" : "97");
         if (kind === "quest") await page.select("#quest-day", "6");
-        const update = responseFor(
-          page,
-          "PUT",
-          `/editor/${editor[kind].path}/${fixtureId}`,
-        );
-        await clickText(
-          page,
-          `${editor[kind].panel} .form-actions button`,
-          "Update",
-        );
-        const updateResult = await update;
+        const updateResult = await submitForm(page, kind, fixtureId);
         assertResponse(updateResult, 200, `${kind} UI update`);
         assert(
           updateResult.body.includes(updatedTitle),
