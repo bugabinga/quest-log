@@ -20,6 +20,7 @@ fn get_bin_path() -> std::path::PathBuf {
 #[tokio::test]
 async fn instant_shutdown_completes_within_300ms() {
     let bin_path = get_bin_path();
+    let data_dir = tempfile::tempdir().unwrap();
 
     let std_listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind");
     let port = std_listener.local_addr().unwrap().port();
@@ -27,6 +28,9 @@ async fn instant_shutdown_completes_within_300ms() {
 
     let mut child = Command::new(&bin_path)
         .arg("serve")
+        .current_dir(data_dir.path())
+        .env("QUEST_LOG_DATA_DIR", data_dir.path())
+        .env_remove("QUEST_LOG_REQUIRE_EXISTING_DB")
         .env("PORT", port.to_string())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())

@@ -1,7 +1,5 @@
 use chrono::{Datelike, NaiveDate, TimeDelta, Utc};
-use sqlx::{AssertSqlSafe, Row, SqlitePool};
-use std::env;
-use std::path::Path;
+use sqlx::{AssertSqlSafe, Row, SqlitePool, sqlite::SqliteConnectOptions};
 use tracing::instrument;
 
 use crate::models::{
@@ -49,74 +47,49 @@ impl Database {
         .fetch_all(&self.pool)
         .await
     }
-    /// Create a new database connection pool
+    /// Open the configured database and apply migrations.
     ///
     /// # Errors
     ///
-    /// Returns an error if the database cannot be created or connected to.
-    ///
-    /// # Panics
-    ///
-    /// Panics if the current directory cannot be determined and `QUEST_LOG_DATA_DIR` is not set.
+    /// Returns an error if the database cannot be created, opened, or migrated.
     pub async fn new() -> Result<Self, sqlx::Error> {
-        let data_dir = if let Ok(val) = env::var("QUEST_LOG_DATA_DIR") {
-            val
-        } else {
-            let current_dir = env::current_dir()
-                .map_err(|e| sqlx::Error::Configuration(
-                    format!("❌ Failed to get current directory: {e}. Please ensure you have permission to access the current working directory.").into()
-                ))?;
-            current_dir.to_string_lossy().to_string()
-        };
-
-        // Validate absolute path
-        let data_dir_path = Path::new(&data_dir);
-        if !data_dir_path.is_absolute() {
-            return Err(sqlx::Error::Configuration(
-                 format!("❌ QUEST_LOG_DATA_DIR must be an absolute path: '{data_dir}'. Current working directory would be: '{}'",
-                     env::current_dir().unwrap_or_default().display()
-                 ).into()
-             ));
-        }
-
-        // Create directory if it doesn't exist
-        if !data_dir_path.exists() {
-            tracing::debug!(path = %data_dir_path.display(), "Creating data directory");
-            std::fs::create_dir_all(data_dir_path)
-                 .map_err(|e| sqlx::Error::Configuration(
-                     format!("❌ Failed to create database directory '{data_dir_path_display}': {e}. Please check permissions.",
-                         data_dir_path_display = data_dir_path.display()
-                     ).into()
-                 ))?;
-        }
-
-        let database_path = data_dir_path
-            .join("quests.db")
-            .to_string_lossy()
-            .to_string();
-
-        // Check if database file exists (only for file-based databases, not :memory:)
-        let is_new_database = if database_path != ":memory:" && database_path != "sqlite::memory:" {
-            let exists = Path::new(&database_path).exists();
-            if !exists {
-                tracing::debug!(path = %database_path, "Creating new database file");
-                // Create an empty file to ensure SQLite can connect
-                std::fs::File::create(&database_path).map_err(|e| {
-                    sqlx::Error::Configuration(
-                 format!(
-                     "❌ Failed to create database file '{database_path}': {e}. Please check permissions.",
-                 )
-                        .into(),
+        let data_dir = crate::config::data_dir_path()
+            .map_err(|error| sqlx::Error::Configuration(error.into()))?;
+        let database_path = data_dir.join("quests.db");
+        let require_existing = crate::config::require_existing_db();
+        let is_new_database = if require_existing {
+            if !database_path.is_file() {
+                return Err(sqlx::Error::Configuration(
+                    format!(
+                        "{}=1 requires an existing database file at '{}'",
+                        crate::config::ENV_REQUIRE_EXISTING_DB,
+                        database_path.display()
                     )
-                })?;
+                    .into(),
+                ));
             }
-            !exists
-        } else {
             false
+        } else {
+            !database_path.try_exists()?
         };
 
-        tracing::info!(db_path = %database_path, "🗄️  Connecting to database...");
-        let pool = SqlitePool::connect(&database_path).await?;
+        if is_new_database {
+            std::fs::create_dir_all(&data_dir).map_err(|error| {
+                sqlx::Error::Configuration(
+                    format!(
+                        "failed to create database directory '{}': {error}",
+                        data_dir.display()
+                    )
+                    .into(),
+                )
+            })?;
+        }
+
+        tracing::info!(db_path = %database_path.display(), "🗄️  Connecting to database...");
+        let options = SqliteConnectOptions::new()
+            .filename(&database_path)
+            .create_if_missing(is_new_database);
+        let pool = SqlitePool::connect_with(options).await?;
 
         let db = Self { pool };
 

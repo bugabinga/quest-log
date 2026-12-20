@@ -6,8 +6,6 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-const VERSION: &str = env!("APP_VERSION");
-const IMAGE_REPOSITORY: &str = "ghcr.io/bugabinga/quest-log";
 const QUEST_LOG_DATA_DIR: &str = "QUEST_LOG_DATA_DIR";
 const QUEST_LOG_X_SERVER_ID: &str = "QUEST_LOG_X_SERVER_ID";
 const DEV_STATE_DIR: &str = "target/quest-log";
@@ -15,7 +13,7 @@ const SERVER_START_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Parser)]
 #[command(name = "x")]
-#[command(version = VERSION)]
+#[command(version)]
 #[command(about = "Quest Log development tasks")]
 struct Cli {
     #[command(subcommand)]
@@ -49,8 +47,6 @@ enum Commands {
     Lint,
     /// Fast typecheck
     Check,
-    /// Generate coverage report
-    Coverage,
     /// Run the application in foreground (blocks)
     Run {
         #[arg(default_value = "serve")]
@@ -69,11 +65,6 @@ enum Commands {
     Watch,
     /// Clean build artifacts
     Clean,
-    /// Container operations
-    Container {
-        #[command(subcommand)]
-        command: ContainerCommands,
-    },
     /// Bundle datastar from CDN
     Bundle {
         #[command(subcommand)]
@@ -90,38 +81,12 @@ enum Commands {
         #[arg(long)]
         precise: String,
     },
-    /// Validate release tag against package version
-    ReleaseCheck,
     /// Process assets (favicons, icons)
     Assets,
     /// Run browser/E2E tests
     Browser {
         #[arg(long, action = clap::ArgAction::SetTrue)]
         headed: bool,
-    },
-}
-
-#[derive(Subcommand)]
-enum ContainerCommands {
-    /// Build container image
-    Build {
-        /// Release build (requires clean git)
-        #[arg(long)]
-        release: bool,
-    },
-    /// Push container to registry
-    Push {
-        /// Release build (requires clean git)
-        #[arg(long)]
-        release: bool,
-    },
-    /// Tag container with version
-    Tag,
-    /// Run database migration in container
-    Migrate {
-        /// Volume name
-        #[arg(default_value = "quest-log-data")]
-        volume: String,
     },
 }
 
@@ -159,17 +124,14 @@ fn main() -> Result<()> {
         Commands::Fmt { args } => fmt(&args),
         Commands::Lint => lint(),
         Commands::Check => check(),
-        Commands::Coverage => coverage(),
         Commands::Run { subcommand, args } => run(&subcommand, &args),
         Commands::Serve { subcommand, args } => serve(&subcommand, &args),
         Commands::Kill => kill(),
         Commands::Watch => watch(),
         Commands::Clean => clean(),
-        Commands::Container { command } => container(command),
         Commands::Bundle { command } => bundle(command),
         Commands::Commit { command } => commit(command),
         Commands::Update { package, precise } => update(&package, &precise),
-        Commands::ReleaseCheck => release_check(),
         Commands::Assets => assets(),
         Commands::Browser { headed } => browser(headed),
     }
@@ -363,26 +325,6 @@ fn check_args() -> [&'static str; 5] {
         "check",
         "--workspace",
         "--all-targets",
-        "--features",
-        "test-utils",
-    ]
-}
-
-fn coverage() -> Result<()> {
-    if !cargo_subcommand_exists("tarpaulin")? {
-        bail!("cargo-tarpaulin not installed. Install: cargo install cargo-tarpaulin");
-    }
-
-    run_cargo(&coverage_args())
-}
-
-fn coverage_args() -> [&'static str; 7] {
-    [
-        "tarpaulin",
-        "--package",
-        "quest-log",
-        "--out",
-        "Xml",
         "--features",
         "test-utils",
     ]
@@ -606,90 +548,6 @@ fn clean() -> Result<()> {
     run_cargo(&["clean"])
 }
 
-fn container(command: ContainerCommands) -> Result<()> {
-    match command {
-        ContainerCommands::Build { release } => {
-            if release {
-                check_clean()?;
-                check_release_tag_if_present()?;
-            }
-            build_container()
-        }
-        ContainerCommands::Push { release } => {
-            if release {
-                check_clean()?;
-                check_release_tag_if_present()?;
-            }
-            build_container()?;
-            tag_container()?;
-            push_container()
-        }
-        ContainerCommands::Tag => tag_container(),
-        ContainerCommands::Migrate { volume } => run_migrate(&volume),
-    }
-}
-
-fn build_container() -> Result<()> {
-    run_cmd(
-        "podman",
-        &[
-            "build",
-            "--build-arg",
-            &format!("VERSION={VERSION}"),
-            "-t",
-            &format!("{IMAGE_REPOSITORY}:local"),
-            "-f",
-            "Containerfile",
-            ".",
-        ],
-    )
-}
-
-fn tag_container() -> Result<()> {
-    run_cmd(
-        "podman",
-        &[
-            "tag",
-            &format!("{IMAGE_REPOSITORY}:local"),
-            &format!("{IMAGE_REPOSITORY}:{VERSION}"),
-        ],
-    )?;
-    run_cmd(
-        "podman",
-        &[
-            "tag",
-            &format!("{IMAGE_REPOSITORY}:local"),
-            &format!("{IMAGE_REPOSITORY}:latest"),
-        ],
-    )?;
-    println!("Tagged as {IMAGE_REPOSITORY}:{VERSION} and latest");
-    Ok(())
-}
-
-fn push_container() -> Result<()> {
-    run_cmd(
-        "podman",
-        &["push", &format!("{IMAGE_REPOSITORY}:{VERSION}")],
-    )?;
-    run_cmd("podman", &["push", &format!("{IMAGE_REPOSITORY}:latest")])
-}
-
-fn run_migrate(volume: &str) -> Result<()> {
-    run_cmd(
-        "podman",
-        &[
-            "run",
-            "--rm",
-            "-e",
-            "QUEST_LOG_DATA_DIR=/data",
-            "-v",
-            &format!("{}:/data", volume),
-            &format!("{IMAGE_REPOSITORY}:local"),
-            "migrate-only",
-        ],
-    )
-}
-
 fn bundle(command: BundleCommands) -> Result<()> {
     match command {
         BundleCommands::Datastar { version } => bundle_datastar(&version),
@@ -788,39 +646,6 @@ fn update_args<'a>(package: &'a str, precise: &'a str) -> [&'a str; 5] {
     ["update", "-p", package, "--precise", precise]
 }
 
-fn release_check() -> Result<()> {
-    let tag = std::env::var("GITHUB_REF_NAME").context("GITHUB_REF_NAME is required")?;
-    validate_release_tag(&tag)
-}
-
-fn check_release_tag_if_present() -> Result<()> {
-    let Ok(github_ref) = std::env::var("GITHUB_REF") else {
-        return Ok(());
-    };
-    if !is_tag_ref(&github_ref) {
-        return Ok(());
-    }
-
-    let tag = std::env::var("GITHUB_REF_NAME").context("GITHUB_REF_NAME is required")?;
-    validate_release_tag(&tag)
-}
-
-fn is_tag_ref(github_ref: &str) -> bool {
-    github_ref.starts_with("refs/tags/")
-}
-
-fn validate_release_tag(tag: &str) -> Result<()> {
-    let expected = expected_release_tag();
-    if tag != expected {
-        bail!("release tag {tag} does not match package version {expected}");
-    }
-    Ok(())
-}
-
-fn expected_release_tag() -> String {
-    format!("v{VERSION}")
-}
-
 fn validate_commit_msg(file_path: &str) -> Result<()> {
     let output = Command::new("git")
         .args(["rev-parse", "-q", "--verify", "MERGE_HEAD"])
@@ -902,18 +727,6 @@ fn ensure_dictator() -> Result<()> {
 
     if !output.status.success() {
         bail!("dictator not installed. Install: cargo install dictator");
-    }
-    Ok(())
-}
-
-fn check_clean() -> Result<()> {
-    let output = Command::new("git")
-        .args(["status", "--porcelain"])
-        .output()
-        .context("Failed to check git status")?;
-
-    if !output.stdout.is_empty() {
-        bail!("Working directory is dirty. Commit or stash changes before release.");
     }
     Ok(())
 }
@@ -1099,73 +912,6 @@ mod tests {
         );
     }
 
-    fn ci_workflow() -> String {
-        let ci_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .join(".github/workflows/ci.yml");
-        std::fs::read_to_string(ci_path).unwrap()
-    }
-
-    #[test]
-    fn ci_installs_locked_dictator_version() {
-        assert!(ci_workflow().contains("cargo install dictator --version 0.16.5 --locked"));
-    }
-
-    #[test]
-    fn release_matrix_is_linux_only() {
-        let ci = ci_workflow();
-
-        assert!(!ci.contains("windows-"));
-        assert!(!ci.contains("macos-"));
-        assert!(!ci.contains("pc-windows"));
-        assert!(!ci.contains("apple-darwin"));
-    }
-
-    #[test]
-    fn release_upload_uses_ref_name_tag() {
-        let ci = ci_workflow();
-
-        assert!(ci.contains("cargo x release-check"));
-        assert!(ci.contains("tag_name: ${{ github.ref_name }}"));
-        assert!(!ci.contains("tag_name: ${{ github.ref }}"));
-    }
-
-    #[test]
-    fn release_tag_must_match_package_version() {
-        assert_eq!(expected_release_tag(), format!("v{VERSION}"));
-        assert!(validate_release_tag(&expected_release_tag()).is_ok());
-        assert!(validate_release_tag("v999.0.0").is_err());
-    }
-
-    #[test]
-    fn release_tag_validation_only_runs_for_tags() {
-        assert!(is_tag_ref("refs/tags/v1.2.3"));
-        assert!(!is_tag_ref("refs/heads/trunk"));
-    }
-
-    #[test]
-    fn ci_migration_pulls_published_image() {
-        let ci = ci_workflow();
-
-        assert!(ci.contains("podman pull ghcr.io/bugabinga/quest-log:latest"));
-        assert!(ci.contains(
-            "podman tag ghcr.io/bugabinga/quest-log:latest ghcr.io/bugabinga/quest-log:local"
-        ));
-    }
-
-    #[test]
-    fn container_image_repository_is_ghcr() {
-        let unit_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .join("container/systemd/quest-log.container");
-        let unit = std::fs::read_to_string(unit_path).unwrap();
-
-        assert_eq!(IMAGE_REPOSITORY, "ghcr.io/bugabinga/quest-log");
-        assert!(unit.contains("Image=ghcr.io/bugabinga/quest-log:latest"));
-    }
-
     #[test]
     fn server_wait_allows_cold_ci_builds() {
         assert_eq!(SERVER_START_TIMEOUT, Duration::from_secs(120));
@@ -1195,23 +941,6 @@ mod tests {
                 ),
             ]
         );
-    }
-
-    #[test]
-    fn coverage_fails_if_tool_missing_and_checks_integration_tests() {
-        assert_eq!(
-            coverage_args(),
-            [
-                "tarpaulin",
-                "--package",
-                "quest-log",
-                "--out",
-                "Xml",
-                "--features",
-                "test-utils",
-            ]
-        );
-        assert!(!coverage_args().contains(&"--lib"));
     }
 
     #[test]

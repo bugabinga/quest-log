@@ -1,0 +1,75 @@
+image tools {
+  build {
+    containerfile ".ci/check.Containerfile"
+  }
+}
+
+trigger trunk {
+  push {
+    branch "trunk"
+    exclude "*.md"
+    exclude "documentation/**"
+    exclude ".ci/maintenance.kdl"
+    exclude ".ci/maintenance/**"
+  }
+}
+
+job check {
+  trigger {
+    push {
+      branch "**"
+      exclude "*.md"
+      exclude "documentation/**"
+      exclude ".ci/maintenance.kdl"
+      exclude ".ci/maintenance/**"
+    }
+  }
+  image ref=tools
+  mount cache cargo "/cache/cargo" {
+    scope "repo"
+    write "default-branch"
+  }
+  mount cache target "/cache/target" {
+    scope "repo"
+    write "default-branch"
+  }
+  mount cache deno "/cache/deno" {
+    write "default-branch"
+  }
+  run "export CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target DENO_DIR=/cache/deno"
+  run "cargo x lint" description="Lint"
+  run "cargo x verify" description="Rust and Chromium tests"
+  run "git diff --exit-code -- Cargo.lock deno.lock" description="Check lockfiles stayed unchanged"
+}
+
+// A failure (including publication) skips all later jobs in this file.
+job check-image {
+  trigger ref=trunk
+  image ref=tools
+  mount cache cargo "/cache/cargo" {
+    scope "repo"
+    write "default-branch"
+  }
+  mount cache target "/cache/target" {
+    scope "repo"
+    write "default-branch"
+  }
+  run "export CARGO_HOME=/cache/cargo CARGO_TARGET_DIR=/cache/target"
+  run "cargo x build --release --triple x86_64-unknown-linux-musl" description="Build release binary"
+  run "git diff --exit-code -- Cargo.lock && sh .ci/image.sh" description="Pack release binary into OCI archive"
+  publish registry {
+    from "image.tar"
+    to "registry.bugabinga.net/quest-log/web:${rev}"
+  }
+}
+
+job deploy {
+  trigger ref=trunk
+  image {
+    build {
+      containerfile ".ci/deploy.Containerfile"
+    }
+  }
+  secret toad-token env="TOAD_TOKEN"
+  run "sh .ci/deploy.sh" description="Deploy published revision and wait for promotion"
+}

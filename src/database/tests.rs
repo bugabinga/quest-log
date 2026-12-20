@@ -6,7 +6,6 @@ mod tests {
     use crate::time;
     use chrono::NaiveDate;
     use sqlx::SqlitePool;
-    use std::path::Path;
     use std::sync::Arc;
 
     async fn setup_test_db() -> Database {
@@ -275,62 +274,6 @@ mod tests {
         // Check that claim was recorded
         let stats = db.get_highscore_stats().await.unwrap();
         assert_eq!(stats.rewards_claimed, 1);
-    }
-
-    // ===== QUEST_LOG_DATA_DIR INTEGRATION TESTS =====
-
-    #[tokio::test]
-    async fn test_quest_log_data_dir_absolute_path_validation() {
-        use std::env;
-        use tempfile::tempdir;
-
-        // SAFETY: Test-only manipulation of env var, restored immediately
-        unsafe {
-            env::set_var("QUEST_LOG_DATA_DIR", "relative/path");
-        }
-        let result = Database::new().await;
-        assert!(result.is_err());
-        assert!(
-            result
-                .unwrap_err()
-                .to_string()
-                .contains("must be an absolute path")
-        );
-        // SAFETY: Test-only manipulation of env var, restored immediately
-        unsafe {
-            env::remove_var("QUEST_LOG_DATA_DIR");
-        }
-
-        // Test that absolute paths work and directory is created
-        let temp_dir = tempdir().unwrap();
-        let absolute_path = temp_dir
-            .path()
-            .join("test_data_dir")
-            .to_string_lossy()
-            .to_string();
-        // SAFETY: Test-only manipulation of env var, restored immediately
-        unsafe {
-            env::set_var("QUEST_LOG_DATA_DIR", &absolute_path);
-        }
-
-        // Directory shouldn't exist yet
-        assert!(!Path::new(&absolute_path).exists());
-
-        let result = Database::new().await;
-        assert!(result.is_ok(), "Should succeed with absolute path");
-
-        // Directory should now exist
-        assert!(Path::new(&absolute_path).exists());
-
-        // Database file should exist
-        let db_path = Path::new(&absolute_path).join("quests.db");
-        assert!(db_path.exists());
-
-        // Clean up environment variable
-        unsafe {
-            // SAFETY: Only called in tests after verifying the variable was read first
-            env::remove_var("QUEST_LOG_DATA_DIR");
-        }
     }
 
     #[tokio::test]

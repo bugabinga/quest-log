@@ -2275,7 +2275,6 @@ dependencies = [
  "datastar",
  "dotenvy",
  "futures",
- "glob",
  "insta",
  "libc",
  "maud",

@@ -6,10 +6,10 @@
 //! ## Usage
 //!
 //! ```rust
-//! use crate::config::{data_dir, port};
+//! use crate::config::{data_dir_path, port};
 //!
-//! let dir = data_dir()?;      // Returns Result<String, ConfigError>
-//! let port = port()?;          // Returns Result<u16, ConfigError>
+//! let dir = data_dir_path()?;
+//! let port = port()?;
 //! ```
 //!
 //! ## Required vs Optional
@@ -17,10 +17,10 @@
 //! - **Required in production**: [`ENV_EDITOR_PASSWORD_HASH`] (editor password)
 //! - **Required (absolute path)**: [`ENV_DATA_DIR`] (database directory)
 //! - **Optional with defaults**: [`ENV_PORT`], [`ENV_EDITOR_SESSION_DURATION_HOURS`]
+//! - **Opt-in database guard**: [`ENV_REQUIRE_EXISTING_DB`]
 //! - **Debug/Test only**: [`ENV_TODAY`], [`ENV_ENABLE_TEST_ENDPOINTS`]
 
 use std::net::IpAddr;
-use std::path::Path;
 use thiserror::Error;
 
 const QUEST_LOG_DATA_DIR: &str = "QUEST_LOG_DATA_DIR";
@@ -42,6 +42,9 @@ const DEFAULT_SESSION_DURATION_HOURS: u64 = 24;
 /// Must be an absolute path.
 #[allow(dead_code, reason = "Public API for documentation")]
 pub const ENV_DATA_DIR: &str = QUEST_LOG_DATA_DIR;
+
+/// Set to `1` to require an existing `quests.db` in the data directory.
+pub const ENV_REQUIRE_EXISTING_DB: &str = "QUEST_LOG_REQUIRE_EXISTING_DB";
 
 /// Environment variable name for the server port.
 #[allow(dead_code, reason = "Public API for documentation")]
@@ -92,9 +95,6 @@ pub enum ConfigError {
     /// The path must be absolute.
     #[error("{0} must be an absolute path, got: {1}")]
     NotAbsolute(String, String),
-    /// Failed to create the directory.
-    #[error("failed to create directory {0}: {1}")]
-    DirectoryCreation(String, std::io::Error),
     /// Invalid port value.
     #[error("invalid port: {0}")]
     InvalidPort(String),
@@ -109,70 +109,30 @@ pub enum ConfigError {
     CurrentDirectory(std::io::Error),
 }
 
-/// Get the data directory path.
-///
-/// This function:
-/// 1. Reads `QUEST_LOG_DATA_DIR` env var, or uses current directory as default
-/// 2. Validates the path is absolute
-/// 3. Creates the directory if it doesn't exist
+/// Resolve the absolute data directory without creating it.
 ///
 /// # Errors
 ///
-/// Returns [`ConfigError::NotAbsolute`] if the path is not absolute.
-/// Returns [`ConfigError::DirectoryCreation`] if the directory cannot be created.
-pub fn data_dir() -> Result<String, ConfigError> {
-    let path = match std::env::var(QUEST_LOG_DATA_DIR) {
-        Ok(val) => val,
-        Err(_) => std::env::current_dir()
-            .map_err(ConfigError::CurrentDirectory)?
-            .to_string_lossy()
-            .to_string(),
+/// Returns an error if the configured path is relative or the current directory cannot be read.
+pub fn data_dir_path() -> Result<std::path::PathBuf, ConfigError> {
+    let path = match std::env::var_os(ENV_DATA_DIR) {
+        Some(val) => val.into(),
+        None => std::env::current_dir().map_err(ConfigError::CurrentDirectory)?,
     };
 
-    let path_obj = Path::new(&path);
-    if !path_obj.is_absolute() {
-        let cwd = std::env::current_dir().map_err(ConfigError::CurrentDirectory)?;
+    if !path.is_absolute() {
         return Err(ConfigError::NotAbsolute(
-            QUEST_LOG_DATA_DIR.to_string(),
-            format!("{}. CWD would be: {}", path, cwd.display()),
+            ENV_DATA_DIR.to_string(),
+            path.display().to_string(),
         ));
     }
-
-    if !path_obj.exists() {
-        std::fs::create_dir_all(path_obj)
-            .map_err(|e| ConfigError::DirectoryCreation(path.clone(), e))?;
-    }
-
     Ok(path)
 }
 
-/// Get the data directory path without creating it.
-///
-/// Useful when you just need the path for display or validation purposes.
-///
-/// # Errors
-///
-/// Returns [`ConfigError::NotAbsolute`] if the path is not absolute.
-#[allow(dead_code, reason = "May be useful for future use cases")]
-pub fn data_dir_path() -> Result<std::path::PathBuf, ConfigError> {
-    let path = match std::env::var(QUEST_LOG_DATA_DIR) {
-        Ok(val) => val,
-        Err(_) => std::env::current_dir()
-            .map_err(ConfigError::CurrentDirectory)?
-            .to_string_lossy()
-            .to_string(),
-    };
-
-    let path_obj = Path::new(&path);
-    if !path_obj.is_absolute() {
-        let cwd = std::env::current_dir().map_err(ConfigError::CurrentDirectory)?;
-        return Err(ConfigError::NotAbsolute(
-            QUEST_LOG_DATA_DIR.to_string(),
-            format!("{}. CWD would be: {}", path, cwd.display()),
-        ));
-    }
-
-    Ok(path_obj.to_path_buf())
+/// Whether startup must open an existing database rather than create one.
+#[must_use]
+pub fn require_existing_db() -> bool {
+    std::env::var_os(ENV_REQUIRE_EXISTING_DB).is_some_and(|value| value == "1")
 }
 
 /// Get the server port as a u16.

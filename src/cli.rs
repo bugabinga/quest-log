@@ -12,7 +12,7 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     Serve,
-    /// Apply embedded migrations and exit (useful for CI/release hooks)
+    /// Apply embedded database migrations and exit
     MigrateOnly,
     /// Generate password hash for `QUEST_LOG_EDITOR_PASSWORD_HASH` env var
     EditorPassword,

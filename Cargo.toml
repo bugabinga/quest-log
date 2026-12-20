@@ -70,18 +70,10 @@ pretty_assertions = "*"
 nix = { version = "*" }
 libc = { version = "*" }
 
-[build-dependencies]
-glob = "*"
-
-[profile.dev.package."*"]
-opt-level = 3
-
 [profile.dev]
 split-debuginfo = "unpacked"
 
 [profile.release]
-codegen-units = 1
-lto = "thin"
 panic = 'abort'
 strip = true
 

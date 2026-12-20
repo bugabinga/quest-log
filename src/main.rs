@@ -13,7 +13,7 @@ mod systemd;
 mod time;
 mod ui;
 
-use crate::config::{bind_addr, data_dir, port};
+use crate::config::{bind_addr, port};
 use crate::database::Database;
 use crate::handlers::ServerMessage;
 use crate::state::AppState;
@@ -89,15 +89,6 @@ async fn main() {
     if !should_run_server {
         return;
     }
-
-    let data_dir = match data_dir() {
-        Ok(dir) => dir,
-        Err(e) => {
-            eprintln!("❌ Configuration error: {e}");
-            std::process::exit(1);
-        }
-    };
-    tracing::info!(data_dir = %data_dir, "📂 Data directory set");
 
     let port = match port() {
         Ok(p) => p,

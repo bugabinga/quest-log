@@ -3,9 +3,7 @@
 Small local web app for children: daily quests earn EXP; weekly goals unlock rewards.
 Parents manage quests, rewards, and settings in the editor UI.
 
-## Status
-
-Active personal app. Container install is intended path, but public release is TODO.
+[Quest Log](https://quest.apps.bugabinga.net) runs on klops.
 
 ## Develop
 
@@ -26,18 +24,15 @@ Open <http://localhost:3000>.
 
 Dev server state lives under `target/quest-log/` unless `QUEST_LOG_DATA_DIR` is set.
 
-## Install
+## Production
 
-TODO: publish container image.
+Push to `trunk` on `vcs:quest-log`.
+[Luci](.ci/pipeline.kdl) checks the change, publishes the image by commit and deploys its digest through [Toad](toad.kdl).
+[Maintenance](.ci/maintenance.kdl) can push fixes to the same branch.
 
-Intended container contract:
-
-- port: `3000`
-- data dir: `/data`
-- persistent volume mounted at `/data`
-- database file: `/data/quests.db`
-
-Local image commands live in `cargo x container ...`.
+Toad mounts volume `data` at `/data`.
+Production refuses to create a missing `quests.db`.
+Startup applies migrations, so rolling back the image does not roll back the database.
 
 ## Runtime config
 
