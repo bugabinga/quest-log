@@ -1,6 +1,5 @@
 use anyhow::{Context, Result, bail};
 use clap::{Parser, Subcommand};
-use reqwest::Client;
 use std::net::{SocketAddr, TcpStream};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
@@ -557,33 +556,26 @@ fn bundle(command: BundleCommands) -> Result<()> {
 fn bundle_datastar(version: &str) -> Result<()> {
     std::fs::create_dir_all("static/vendor")?;
 
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?;
-
-    runtime.block_on(async {
-        let client = Client::new();
-
-        let js_url = format!(
-            "https://cdn.jsdelivr.net/gh/starfederation/datastar@{}/bundles/datastar.js",
-            version
-        );
-
-        let js_result = client.get(&js_url).send().await?;
-        http_status_ok(js_result.status(), &js_url)?;
-        let js_content = js_result.bytes().await?;
-
-        std::fs::write("static/vendor/datastar.js", &js_content)?;
-
-        Ok::<(), anyhow::Error>(())
-    })
+    let url = format!(
+        "https://cdn.jsdelivr.net/gh/starfederation/datastar@{version}/bundles/datastar.js"
+    );
+    let js = download(&url)?;
+    std::fs::write("static/vendor/datastar.js", js)?;
+    Ok(())
 }
 
-fn http_status_ok(status: reqwest::StatusCode, url: &str) -> Result<()> {
-    if !status.is_success() {
-        bail!("download failed: {url} returned {status}");
+fn download(url: &str) -> Result<Vec<u8>> {
+    let output = Command::new("curl")
+        .args(["-qfsSL", "--max-time", "60", "--", url])
+        .output()
+        .context("cannot run curl")?;
+    if !output.status.success() || output.stdout.is_empty() {
+        bail!(
+            "download failed: {url}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
     }
-    Ok(())
+    Ok(output.stdout)
 }
 
 fn assets() -> Result<()> {
@@ -945,8 +937,20 @@ mod tests {
 
     #[test]
     fn datastar_download_rejects_http_errors() {
-        assert!(http_status_ok(reqwest::StatusCode::OK, "url").is_ok());
-        assert!(http_status_ok(reqwest::StatusCode::NOT_FOUND, "url").is_err());
+        use std::io::{Read, Write};
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/datastar.js", server.local_addr().unwrap());
+        let responder = std::thread::spawn(move || {
+            for status in ["200 OK", "404 Not Found"] {
+                let (mut client, _) = server.accept().unwrap();
+                let mut request = [0; 1024];
+                assert!(client.read(&mut request).unwrap() > 0);
+                write!(client, "HTTP/1.1 {status}\r\nContent-Length: 2\r\n\r\njs").unwrap();
+            }
+        });
+        assert_eq!(download(&url).unwrap(), b"js");
+        assert!(download(&url).is_err());
+        responder.join().unwrap();
     }
 
     #[test]

@@ -61,7 +61,7 @@ password-hash = { version = "*", features = ["getrandom"] }
 rpassword = "*"
 
 [dev-dependencies]
-reqwest = { version = "*", features = ["json", "stream"] }
+reqwest = { version = "*", default-features = false }
 tokio-test = "*"
 proptest = "*"
 tempfile = "*"
